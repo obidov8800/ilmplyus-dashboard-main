@@ -197,7 +197,13 @@
     "courseBranchCashierRequiredAlert": "Курс, филиал и кассир обязательны!",
     "createdAt": "Время создания",
     "filter": {
-      "close": "Закрыть"
+      "close": "Закрыть",
+      "selectBranch": "Выберите филиал",
+      "selectGroup": "Выберите группу",
+      "selectMethod": "Выберите тип оплаты",
+      "selectCashier": "Выберите кассира",
+      "dateFrom": "С даты",
+      "dateTo": "По дату"
     },
     "updatedAt": "Время изменения",
     "paymentPeriodHint": "За какой месяц засчитывается оплата (видно в журнале посещаемости подготовки)",

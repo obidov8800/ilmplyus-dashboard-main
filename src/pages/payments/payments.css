@@ -197,6 +197,12 @@
   background: #fff;
 }
 
+/* «Saralash» paneli — jadval ustida, jadval bilan bitta oq blok bo'lib turadi. */
+.payments-filter-panel {
+  background: #fff;
+  border-radius: 12px 12px 0 0;
+}
+
 /* Sichqoncha bilan "ushlab surish" (jadval keng bo'lganda) — `useDragScroll`. */
 .drag-scroll.is-scrollable {
   cursor: grab;

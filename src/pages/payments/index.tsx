@@ -19,7 +19,10 @@ import { useTableColumns } from '../../hooks/useTableColumns';
 import { useOptions, type OptionItem } from '../../hooks/useOptions';
 import PaginationBar from '../../components/Pagination/PaginationBar';
 import { useDragScroll } from '../../hooks/useDragScroll';
-import { formatDate, toTashkentDate } from '@/utils/date';
+import { dateToIso, formatDate, parseServerDate, toTashkentDate } from '@/utils/date';
+import FilterButton from '@/components/FilterButton';
+import FilterBar, { type FilterBarField } from '@/components/FilterBar';
+import { countFilterBarValues, type FilterBarValues } from '@/components/FilterBar/filterBar.utils';
 import { notifyWarning } from '@/utils/notify';
 import { normalizePaymentPeriod, periodLabel, periodOfDate } from '@/utils/paymentPeriod';
 import { isPreschoolBranch } from '@/utils/branchType';
@@ -29,6 +32,38 @@ import AccessNotice from '@/components/AccessNotice';
 import { findStudentByAccount, normalizeAccount } from '@/utils/studentAccount';
 
 const KNOWN_PAYMENT_METHODS = ['cash', 'card', 'bank', 'click', 'paynet'];
+
+/** Xodimlar ilovasidagi «To'lovlar» saralashi bilan bir xil maydonlar + sana oralig'i. */
+type PaymentFilterKey = 'branch' | 'group' | 'method' | 'cashier' | 'dateFrom' | 'dateTo';
+
+const EMPTY_PAYMENT_FILTERS: FilterBarValues<PaymentFilterKey> = {
+  branch: '',
+  group: '',
+  method: '',
+  cashier: '',
+  dateFrom: '',
+  dateTo: '',
+};
+
+/** Jadvaldagi «To'lov sanasi» ko'rinishi bilan bir xil kun (`YYYY-MM-DD`); sana bo'lmasa — yaratilgan kun. */
+const paymentDateKey = (u: Payment): string => {
+  const date = parseServerDate(u.payment_date);
+  if (date) return dateToIso(date);
+  return u.created_at ? toTashkentDate(u.created_at) : '';
+};
+
+/**
+ * To'lov o'qituvchisi: backend `teacher` munosabatini (obyekt) yuboradi; munosabat yuklanmagan eski yozuvlarda
+ * to'lovning o'zidagi `teacher` matni keladi.
+ */
+const paymentTeacherName = (u: Payment): string => {
+  const raw = u.teacher as unknown;
+  if (typeof raw === 'string') return raw.trim() || '-';
+  const tch = raw as { full_name?: string; first_name?: string; last_name?: string } | null | undefined;
+  const name =
+    tch?.full_name?.trim() || [tch?.last_name, tch?.first_name].filter(Boolean).join(' ').trim();
+  return name || '-';
+};
 
 const Payments = () => {
   const { isVisible, visibleColumns } = useTableColumns('payments');
@@ -43,8 +78,8 @@ const Payments = () => {
   const [deleteTarget, setDeleteTarget] = useState<number | 'all' | null>(null);
   const [search, setSearch] = useState('');
   const [sortAsc, setSortAsc] = useState(false);
-  const [paymentTypeFilter, setPaymentTypeFilter] = useState('');
-  const [branchFilter, setBranchFilter] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<FilterBarValues<PaymentFilterKey>>(EMPTY_PAYMENT_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -140,6 +175,8 @@ const Payments = () => {
     : (selectedStudent?.branch_id as number | undefined);
   const { data: groupsData } = useOptions('groups', { branch_id: groupBranchId });
   const groupOptions = useMemo(() => groupsData ?? [], [groupsData]);
+  // Saralash paneli uchun barcha guruhlar (forma ro'yxati o'quvchi filiali bo'yicha cheklanadi).
+  const { data: allGroupsData } = useOptions('groups');
 
   const applyStudentSelection = (student: OptionItem) => {
     // /options/students endi o'quvchining groups[] va courses[] ro'yxatini qaytaradi.
@@ -421,6 +458,7 @@ const Payments = () => {
           (u as { full_name?: string }).full_name ?? '',
           st.student_code ?? '',
           st.phone ?? '',
+          paymentTeacherName(u),
           String(u.id),
         ]
           .join(' | ')
@@ -431,18 +469,104 @@ const Payments = () => {
         // ilgari QR to'lovlar bu filtrda hech qachon topilmasdi.
         const normMethod = (v: unknown) =>
           String(v ?? '').trim().toLowerCase().replace(/[‘’ʻʼ`']/g, "'");
-        const matchPaymentType = paymentTypeFilter
-          ? normMethod(u.payment_method) === normMethod(paymentTypeFilter)
+        const matchPaymentType = filters.method
+          ? normMethod(u.payment_method) === normMethod(filters.method)
           : true;
 
         const paymentBranchId =
           u.branch_id ?? u.branch?.id ?? (u.student as { branch_id?: number } | undefined)?.branch_id;
-        const matchBranch = branchFilter ? String(paymentBranchId ?? '') === branchFilter : true;
+        const matchBranch = filters.branch ? String(paymentBranchId ?? '') === filters.branch : true;
 
-        return matchSearch && matchPaymentType && matchBranch;
+        const matchGroup = filters.group
+          ? String(u.group_id ?? u.group?.id ?? '') === filters.group
+          : true;
+
+        const matchCashier = filters.cashier
+          ? String(u.cashier?.id ?? u.user_id ?? '') === filters.cashier
+          : true;
+
+        // Sana oralig'i — ikkala chegara ham kiradi; chegaralar teskari kiritilsa ham ishlaydi.
+        let matchDate = true;
+        if (filters.dateFrom || filters.dateTo) {
+          const [from, to] =
+            filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo
+              ? [filters.dateTo, filters.dateFrom]
+              : [filters.dateFrom, filters.dateTo];
+          const day = paymentDateKey(u);
+          matchDate = !!day && (!from || day >= from) && (!to || day <= to);
+        }
+
+        return (
+          matchSearch && matchPaymentType && matchBranch && matchGroup && matchCashier && matchDate
+        );
       })
       .sort((a, b) => (sortAsc ? a.id - b.id : b.id - a.id));
-  }, [allPayments, search, paymentTypeFilter, branchFilter, sortAsc]);
+  }, [allPayments, search, filters, sortAsc]);
+
+  // Filial tanlansa, guruh va kassirlar ro'yxati ham faqat o'sha filialdan bo'ladi
+  // (filiali kelmagan yozuv — masalan filialsiz admin — ro'yxatdan tushib qolmaydi).
+  const inBranch = (item: OptionItem, branch: string) =>
+    !branch || item.branch_id == null || String(item.branch_id) === branch;
+  const belongsToBranch = (item: OptionItem) => inBranch(item, filters.branch);
+
+  const filterFields: FilterBarField<PaymentFilterKey>[] = [
+    {
+      key: 'branch',
+      label: t('columns.branch'),
+      placeholder: t('payments.filter.selectBranch'),
+      options: (branchesData ?? []).map((b) => ({ value: String(b.id), label: b.label })),
+    },
+    {
+      key: 'group',
+      label: t('columns.group'),
+      placeholder: t('payments.filter.selectGroup'),
+      options: (allGroupsData ?? [])
+        .filter(belongsToBranch)
+        .map((g) => ({ value: String(g.id), label: g.label })),
+    },
+    {
+      key: 'method',
+      label: t('payments.paymentMethod'),
+      placeholder: t('payments.filter.selectMethod'),
+      options: allPaymentMethods.map((m) => ({ value: m, label: paymentMethodLabel(m) })),
+    },
+    {
+      key: 'cashier',
+      label: t('columns.cashier'),
+      placeholder: t('payments.filter.selectCashier'),
+      options: (usersData ?? [])
+        .filter(belongsToBranch)
+        .map((u) => ({ value: String(u.id), label: u.label })),
+    },
+    {
+      key: 'dateFrom',
+      label: t('payments.filter.dateFrom'),
+      type: 'date',
+      max: filters.dateTo,
+    },
+    {
+      key: 'dateTo',
+      label: t('payments.filter.dateTo'),
+      type: 'date',
+      min: filters.dateFrom,
+    },
+  ];
+
+  const handleFiltersChange = (next: FilterBarValues<PaymentFilterKey>) => {
+    // Filial almashsa, boshqa filialning guruhi/kassiri tanlovda qolib ketmasin (to'lov turi umumiy — qoladi).
+    if (next.branch !== filters.branch && next.branch) {
+      const stillValid = (items: OptionItem[] | undefined, id: string) =>
+        !id || (items ?? []).some((i) => String(i.id) === id && inBranch(i, next.branch));
+      if (!stillValid(allGroupsData, next.group)) next = { ...next, group: '' };
+      if (!stillValid(usersData, next.cashier)) next = { ...next, cashier: '' };
+    }
+    setFilters(next);
+    setPage(1);
+  };
+
+  // «Sanadan» va «Sanagacha» bitta filtr sifatida sanaladi.
+  const activeFilterCount =
+    countFilterBarValues(filters) - (filters.dateFrom && filters.dateTo ? 1 : 0);
 
   const paymentsTotal = filtered.length;
   const paymentsTotalPages = Math.max(1, Math.ceil(paymentsTotal / pageSize));
@@ -504,6 +628,10 @@ const Payments = () => {
         return formatDate(u.payment_date, '-');
       case 'course':
         return u.course ? getLocalized(u.course, 'name', i18n.language) : '-';
+      case 'group':
+        return u.group?.name || '-';
+      case 'teacher':
+        return paymentTeacherName(u);
       case 'cashier':
         return u.cashier?.full_name || '-';
       case 'branch':
@@ -881,6 +1009,8 @@ const Payments = () => {
             { label: t('columns.full_name'), value: renderCell(viewItem, 'full_name') },
             { label: t('columns.branch'), value: renderCell(viewItem, 'branch') },
             { label: t('columns.course'), value: renderCell(viewItem, 'course') },
+            { label: t('columns.group'), value: renderCell(viewItem, 'group') },
+            { label: t('columns.teacher'), value: renderCell(viewItem, 'teacher') },
             { label: t('columns.amount'), value: renderCell(viewItem, 'amount') },
             { label: t('columns.payment_method'), value: renderCell(viewItem, 'payment_method') },
             { label: t('columns.commission_percent'), value: renderCell(viewItem, 'commission_percent') },
@@ -928,37 +1058,12 @@ const Payments = () => {
             {t('payments.delete')}
           </button>
         </Protected>
-        <select
-          className="payment-type-select"
-          value={branchFilter}
-          onChange={(e) => {
-            setBranchFilter(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">{t('payments.branch')}</option>
-          {branchesData?.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.label}
-            </option>
-          ))}
-        </select>
-
-        <select
-          className="payment-type-select"
-          value={paymentTypeFilter}
-          onChange={(e) => {
-            setPaymentTypeFilter(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">{t('payments.paymentMethod')}</option>
-          {allPaymentMethods.map((method) => (
-            <option key={method} value={method}>
-              {paymentMethodLabel(method)}
-            </option>
-          ))}
-        </select>
+        <FilterButton
+          onClick={() => setFilterOpen((v) => !v)}
+          active={filterOpen || activeFilterCount > 0}
+          expanded={filterOpen}
+          count={activeFilterCount}
+        />
 
         <div className="search-box">
           <input
@@ -971,6 +1076,22 @@ const Payments = () => {
           <i className="fa-solid fa-magnifying-glass"></i>
         </div>
       </div>
+
+      {filterOpen && (
+        <div className="payments-filter-panel">
+          <FilterBar
+            fields={filterFields}
+            values={filters}
+            onChange={handleFiltersChange}
+            onReset={() => {
+              setFilters(EMPTY_PAYMENT_FILTERS);
+              setPage(1);
+            }}
+            onClose={() => setFilterOpen(false)}
+            ariaLabel={t('payments.mainTitle')}
+          />
+        </div>
+      )}
 
       <div
         className="payments-table-wrapper drag-scroll"

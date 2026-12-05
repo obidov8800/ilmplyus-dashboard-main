@@ -186,7 +186,13 @@
     "courseBranchCashierRequiredAlert": "Course, branch and cashier are required!",
     "createdAt": "Created at",
     "filter": {
-      "close": "Close"
+      "close": "Close",
+      "selectBranch": "Select branch",
+      "selectGroup": "Select group",
+      "selectMethod": "Select payment type",
+      "selectCashier": "Select cashier",
+      "dateFrom": "From date",
+      "dateTo": "To date"
     },
     "updatedAt": "Updated at",
     "paymentPeriodHint": "The month this payment counts for (shown in the preschool attendance register)",

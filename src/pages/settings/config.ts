@@ -236,10 +236,10 @@ export const TABLE_PAGES_CONFIG: PageConfig[] = [
       { id: 'full_name', label: 'F.I.Sh' },
       { id: 'branch', label: 'Filial' },
       { id: 'course', label: 'Kurs' },
+      { id: 'teacher', label: 'O‘qituvchi' },
       { id: 'amount', label: 'Summa' },
       { id: 'payment_method', label: 'To‘lov turi' },
-      { id: 'commission_percent', label: 'Komissiya %' },
-      { id: 'commission_amount', label: 'Komissiya summasi' },
+      // Komissiya foizi va summasi jadvalda emas — to'lovni ko'rish (👁) oynasida chiqadi.
       { id: 'final_amount', label: 'Yakuniy summa' },
       { id: 'payment_date', label: 'To‘lov sanasi' },
       { id: 'cashier', label: 'Kassir' },

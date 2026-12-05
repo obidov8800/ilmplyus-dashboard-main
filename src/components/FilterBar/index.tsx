@@ -19,6 +19,9 @@ export interface FilterBarField<K extends string = string> {
   disabled?: boolean;
   /** Kaskad maydonlar: masalan kurs tanlanmaguncha daraja ko'rinmasin. */
   hidden?: boolean;
+  /** Sana maydoni uchun chegaralar (`YYYY-MM-DD`) — masalan «Sanadan»/«Sanagacha» juftligi. */
+  min?: string;
+  max?: string;
 }
 
 interface FilterBarProps<K extends string> {
@@ -67,6 +70,8 @@ export default function FilterBar<K extends string>({
                   id={id}
                   name={field.key}
                   value={values[field.key] ?? ''}
+                  min={field.min || undefined}
+                  max={field.max || undefined}
                   onChange={(e: DateInputChangeEvent) => setValue(field.key, e.target.value)}
                   aria-label={field.label}
                 />

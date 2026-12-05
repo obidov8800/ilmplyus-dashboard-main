@@ -196,7 +196,13 @@
     "courseBranchCashierRequiredAlert": "Kurs, Filial va Kassir tanlanishi shart!",
     "createdAt": "Yaratilgan vaqt",
     "filter": {
-      "close": "Yopish"
+      "close": "Yopish",
+      "selectBranch": "Filialni tanlang",
+      "selectGroup": "Guruhni tanlang",
+      "selectMethod": "To‘lov turini tanlang",
+      "selectCashier": "Kassirni tanlang",
+      "dateFrom": "Sanadan",
+      "dateTo": "Sanagacha"
     },
     "updatedAt": "O‘zgartirilgan vaqt",
     "paymentPeriodHint": "To‘lov qaysi oy uchun hisoblanadi (maktabga tayyorlov davomat jurnalida ko‘rinadi)",

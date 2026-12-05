@@ -30,3 +30,6 @@ dist-ssr
 .netlify
 output
 tmp
+
+# Backend manzili (mahalliy sozlama, repoga kirmaydi)
+backend.env
