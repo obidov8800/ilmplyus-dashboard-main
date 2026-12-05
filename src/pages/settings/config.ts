@@ -239,8 +239,7 @@ export const TABLE_PAGES_CONFIG: PageConfig[] = [
       { id: 'teacher', label: 'O‘qituvchi' },
       { id: 'amount', label: 'Summa' },
       { id: 'payment_method', label: 'To‘lov turi' },
-      // Komissiya foizi va summasi jadvalda emas — to'lovni ko'rish (👁) oynasida chiqadi.
-      { id: 'final_amount', label: 'Yakuniy summa' },
+      // Komissiya foizi, summasi va yakuniy summa jadvalda emas — to'lovni ko'rish (👁) oynasida chiqadi.
       { id: 'payment_date', label: 'To‘lov sanasi' },
       { id: 'cashier', label: 'Kassir' },
       { id: 'actions', label: 'Amallar', alwaysVisible: true },

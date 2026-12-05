@@ -197,10 +197,7 @@
     "createdAt": "Yaratilgan vaqt",
     "filter": {
       "close": "Yopish",
-      "selectBranch": "Filialni tanlang",
-      "selectGroup": "Guruhni tanlang",
-      "selectMethod": "To‘lov turini tanlang",
-      "selectCashier": "Kassirni tanlang",
+      "clear": "Tozalash",
       "dateFrom": "Sanadan",
       "dateTo": "Sanagacha"
     },

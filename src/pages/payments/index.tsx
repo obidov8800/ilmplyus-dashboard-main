@@ -20,9 +20,6 @@ import { useOptions, type OptionItem } from '../../hooks/useOptions';
 import PaginationBar from '../../components/Pagination/PaginationBar';
 import { useDragScroll } from '../../hooks/useDragScroll';
 import { dateToIso, formatDate, parseServerDate, toTashkentDate } from '@/utils/date';
-import FilterButton from '@/components/FilterButton';
-import FilterBar, { type FilterBarField } from '@/components/FilterBar';
-import { countFilterBarValues, type FilterBarValues } from '@/components/FilterBar/filterBar.utils';
 import { notifyWarning } from '@/utils/notify';
 import { normalizePaymentPeriod, periodLabel, periodOfDate } from '@/utils/paymentPeriod';
 import { isPreschoolBranch } from '@/utils/branchType';
@@ -33,16 +30,29 @@ import { findStudentByAccount, normalizeAccount } from '@/utils/studentAccount';
 
 const KNOWN_PAYMENT_METHODS = ['cash', 'card', 'bank', 'click', 'paynet'];
 
-/** Xodimlar ilovasidagi «To'lovlar» saralashi bilan bir xil maydonlar + sana oralig'i. */
-type PaymentFilterKey = 'branch' | 'group' | 'method' | 'cashier' | 'dateFrom' | 'dateTo';
+/**
+ * Jadval tepasidagi filtrlar («Chiqimlar» sahifasidagi kabi ochiq turadi). Har bir qiymat matn: bo'sh — filtr yo'q.
+ * Sanalar `YYYY-MM-DD`, ikkala chegara ham kiradi.
+ */
+type PaymentFilterKey = 'branch' | 'group' | 'teacher' | 'method' | 'cashier' | 'dateFrom' | 'dateTo';
+type PaymentFilters = Record<PaymentFilterKey, string>;
 
-const EMPTY_PAYMENT_FILTERS: FilterBarValues<PaymentFilterKey> = {
+const EMPTY_PAYMENT_FILTERS: PaymentFilters = {
   branch: '',
   group: '',
+  teacher: '',
   method: '',
   cashier: '',
   dateFrom: '',
   dateTo: '',
+};
+
+/** To'lov o'qituvchisining id si: `teacher_id` ustuni yoki yuklangan `teacher` munosabati. */
+const paymentTeacherId = (u: Payment): string => {
+  const raw = u.teacher as unknown;
+  const relationId = raw && typeof raw === 'object' ? (raw as { id?: number }).id : undefined;
+  const id = (u as { teacher_id?: number | null }).teacher_id ?? relationId;
+  return id != null ? String(id) : '';
 };
 
 /** Jadvaldagi «To'lov sanasi» ko'rinishi bilan bir xil kun (`YYYY-MM-DD`); sana bo'lmasa — yaratilgan kun. */
@@ -78,8 +88,7 @@ const Payments = () => {
   const [deleteTarget, setDeleteTarget] = useState<number | 'all' | null>(null);
   const [search, setSearch] = useState('');
   const [sortAsc, setSortAsc] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [filters, setFilters] = useState<FilterBarValues<PaymentFilterKey>>(EMPTY_PAYMENT_FILTERS);
+  const [filters, setFilters] = useState<PaymentFilters>(EMPTY_PAYMENT_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -442,6 +451,10 @@ const Payments = () => {
     }
   };
 
+  const selectedTeacherLabel = filters.teacher
+    ? employeesData?.find((e) => String(e.id) === filters.teacher)?.label
+    : undefined;
+
   const filtered = useMemo(() => {
     const payments = allPayments || [];
 
@@ -485,6 +498,15 @@ const Payments = () => {
           ? String(u.cashier?.id ?? u.user_id ?? '') === filters.cashier
           : true;
 
+        // O'qituvchi id bo'yicha; id si yo'q eski yozuvda (o'qituvchi faqat matn) — ism bo'yicha.
+        let matchTeacher = true;
+        if (filters.teacher) {
+          const teacherId = paymentTeacherId(u);
+          matchTeacher = teacherId
+            ? teacherId === filters.teacher
+            : !!selectedTeacherLabel && paymentTeacherName(u) === selectedTeacherLabel;
+        }
+
         // Sana oralig'i — ikkala chegara ham kiradi; chegaralar teskari kiritilsa ham ishlaydi.
         let matchDate = true;
         if (filters.dateFrom || filters.dateTo) {
@@ -497,76 +519,47 @@ const Payments = () => {
         }
 
         return (
-          matchSearch && matchPaymentType && matchBranch && matchGroup && matchCashier && matchDate
+          matchSearch &&
+          matchPaymentType &&
+          matchBranch &&
+          matchGroup &&
+          matchTeacher &&
+          matchCashier &&
+          matchDate
         );
       })
       .sort((a, b) => (sortAsc ? a.id - b.id : b.id - a.id));
-  }, [allPayments, search, filters, sortAsc]);
+  }, [allPayments, search, filters, sortAsc, selectedTeacherLabel]);
 
   // Filial tanlansa, guruh va kassirlar ro'yxati ham faqat o'sha filialdan bo'ladi
   // (filiali kelmagan yozuv — masalan filialsiz admin — ro'yxatdan tushib qolmaydi).
   const inBranch = (item: OptionItem, branch: string) =>
     !branch || item.branch_id == null || String(item.branch_id) === branch;
-  const belongsToBranch = (item: OptionItem) => inBranch(item, filters.branch);
+  // O'qituvchi bir nechta filialda ishlashi mumkin: faol shartnomasi bor filiallar (`contract_branch_ids`) ham hisobga olinadi.
+  const teacherInBranch = (item: OptionItem, branch: string) => {
+    if (!branch) return true;
+    const ids = Array.isArray(item.contract_branch_ids) ? item.contract_branch_ids : [];
+    if (ids.some((id) => String(id) === branch)) return true;
+    return ids.length === 0 && inBranch(item, branch);
+  };
 
-  const filterFields: FilterBarField<PaymentFilterKey>[] = [
-    {
-      key: 'branch',
-      label: t('columns.branch'),
-      placeholder: t('payments.filter.selectBranch'),
-      options: (branchesData ?? []).map((b) => ({ value: String(b.id), label: b.label })),
-    },
-    {
-      key: 'group',
-      label: t('columns.group'),
-      placeholder: t('payments.filter.selectGroup'),
-      options: (allGroupsData ?? [])
-        .filter(belongsToBranch)
-        .map((g) => ({ value: String(g.id), label: g.label })),
-    },
-    {
-      key: 'method',
-      label: t('payments.paymentMethod'),
-      placeholder: t('payments.filter.selectMethod'),
-      options: allPaymentMethods.map((m) => ({ value: m, label: paymentMethodLabel(m) })),
-    },
-    {
-      key: 'cashier',
-      label: t('columns.cashier'),
-      placeholder: t('payments.filter.selectCashier'),
-      options: (usersData ?? [])
-        .filter(belongsToBranch)
-        .map((u) => ({ value: String(u.id), label: u.label })),
-    },
-    {
-      key: 'dateFrom',
-      label: t('payments.filter.dateFrom'),
-      type: 'date',
-      max: filters.dateTo,
-    },
-    {
-      key: 'dateTo',
-      label: t('payments.filter.dateTo'),
-      type: 'date',
-      min: filters.dateFrom,
-    },
-  ];
+  const branchGroups = (allGroupsData ?? []).filter((g) => inBranch(g, filters.branch));
+  const branchTeachers = (employeesData ?? []).filter((e) => teacherInBranch(e, filters.branch));
+  const branchCashiers = (usersData ?? []).filter((u) => inBranch(u, filters.branch));
 
-  const handleFiltersChange = (next: FilterBarValues<PaymentFilterKey>) => {
-    // Filial almashsa, boshqa filialning guruhi/kassiri tanlovda qolib ketmasin (to'lov turi umumiy — qoladi).
-    if (next.branch !== filters.branch && next.branch) {
-      const stillValid = (items: OptionItem[] | undefined, id: string) =>
-        !id || (items ?? []).some((i) => String(i.id) === id && inBranch(i, next.branch));
-      if (!stillValid(allGroupsData, next.group)) next = { ...next, group: '' };
-      if (!stillValid(usersData, next.cashier)) next = { ...next, cashier: '' };
+  const updateFilter = (key: PaymentFilterKey, value: string) => {
+    let next: PaymentFilters = { ...filters, [key]: value };
+    // Filial almashsa, boshqa filialning guruhi/o'qituvchisi/kassiri tanlovda qolib ketmasin (to'lov turi umumiy — qoladi).
+    if (key === 'branch' && value) {
+      const keep = (items: OptionItem[] | undefined, id: string, fits: (i: OptionItem) => boolean) =>
+        !id || (items ?? []).some((i) => String(i.id) === id && fits(i));
+      if (!keep(allGroupsData, next.group, (i) => inBranch(i, value))) next = { ...next, group: '' };
+      if (!keep(employeesData, next.teacher, (i) => teacherInBranch(i, value))) next = { ...next, teacher: '' };
+      if (!keep(usersData, next.cashier, (i) => inBranch(i, value))) next = { ...next, cashier: '' };
     }
     setFilters(next);
     setPage(1);
   };
-
-  // «Sanadan» va «Sanagacha» bitta filtr sifatida sanaladi.
-  const activeFilterCount =
-    countFilterBarValues(filters) - (filters.dateFrom && filters.dateTo ? 1 : 0);
 
   const paymentsTotal = filtered.length;
   const paymentsTotalPages = Math.max(1, Math.ceil(paymentsTotal / pageSize));
@@ -1040,7 +1033,7 @@ const Payments = () => {
         </div>
       )}
 
-      <div className="payments-filters">
+      <div className="payments-filters payments-filters--top">
         <Protected permission="payments.create">
           <button className="add-new-payment" onClick={() => setShowAddModal(true)}>
             {t('payments.addPayment')}
@@ -1058,13 +1051,6 @@ const Payments = () => {
             {t('payments.delete')}
           </button>
         </Protected>
-        <FilterButton
-          onClick={() => setFilterOpen((v) => !v)}
-          active={filterOpen || activeFilterCount > 0}
-          expanded={filterOpen}
-          count={activeFilterCount}
-        />
-
         <div className="search-box">
           <input
             placeholder={t('payments.search')}
@@ -1077,21 +1063,103 @@ const Payments = () => {
         </div>
       </div>
 
-      {filterOpen && (
-        <div className="payments-filter-panel">
-          <FilterBar
-            fields={filterFields}
-            values={filters}
-            onChange={handleFiltersChange}
-            onReset={() => {
-              setFilters(EMPTY_PAYMENT_FILTERS);
-              setPage(1);
-            }}
-            onClose={() => setFilterOpen(false)}
-            ariaLabel={t('payments.mainTitle')}
-          />
-        </div>
-      )}
+      {/* Filtrlar «Chiqimlar» sahifasidagi kabi doim ochiq: filial birinchi, so'ng sana oralig'i va «Tozalash». */}
+      <div className="payments-filter-row">
+        <select
+          value={filters.branch}
+          aria-label={t('columns.branch')}
+          onChange={(e) => updateFilter('branch', e.target.value)}
+        >
+          <option value="">{t('columns.branch')}</option>
+          {branchesData?.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.group}
+          aria-label={t('columns.group')}
+          onChange={(e) => updateFilter('group', e.target.value)}
+        >
+          <option value="">{t('columns.group')}</option>
+          {branchGroups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.teacher}
+          aria-label={t('columns.teacher')}
+          onChange={(e) => updateFilter('teacher', e.target.value)}
+        >
+          <option value="">{t('columns.teacher')}</option>
+          {branchTeachers.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.method}
+          aria-label={t('payments.paymentMethod')}
+          onChange={(e) => updateFilter('method', e.target.value)}
+        >
+          <option value="">{t('payments.paymentMethod')}</option>
+          {allPaymentMethods.map((method) => (
+            <option key={method} value={method}>
+              {paymentMethodLabel(method)}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.cashier}
+          aria-label={t('columns.cashier')}
+          onChange={(e) => updateFilter('cashier', e.target.value)}
+        >
+          <option value="">{t('columns.cashier')}</option>
+          {branchCashiers.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.label}
+            </option>
+          ))}
+        </select>
+
+        <input
+          className="payments-date-filter"
+          type="date"
+          aria-label={t('payments.filter.dateFrom')}
+          title={t('payments.filter.dateFrom')}
+          value={filters.dateFrom}
+          max={filters.dateTo || undefined}
+          onChange={(e) => updateFilter('dateFrom', e.target.value)}
+        />
+        <input
+          className="payments-date-filter"
+          type="date"
+          aria-label={t('payments.filter.dateTo')}
+          title={t('payments.filter.dateTo')}
+          value={filters.dateTo}
+          min={filters.dateFrom || undefined}
+          onChange={(e) => updateFilter('dateTo', e.target.value)}
+        />
+
+        <button
+          type="button"
+          className="payments-filters-clear"
+          onClick={() => {
+            setFilters(EMPTY_PAYMENT_FILTERS);
+            setPage(1);
+          }}
+        >
+          {t('payments.filter.clear')}
+        </button>
+      </div>
 
       <div
         className="payments-table-wrapper drag-scroll"

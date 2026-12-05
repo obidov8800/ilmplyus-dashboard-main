@@ -198,10 +198,7 @@
     "createdAt": "Время создания",
     "filter": {
       "close": "Закрыть",
-      "selectBranch": "Выберите филиал",
-      "selectGroup": "Выберите группу",
-      "selectMethod": "Выберите тип оплаты",
-      "selectCashier": "Выберите кассира",
+      "clear": "Очистить",
       "dateFrom": "С даты",
       "dateTo": "По дату"
     },

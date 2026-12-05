@@ -187,10 +187,7 @@
     "createdAt": "Created at",
     "filter": {
       "close": "Close",
-      "selectBranch": "Select branch",
-      "selectGroup": "Select group",
-      "selectMethod": "Select payment type",
-      "selectCashier": "Select cashier",
+      "clear": "Clear",
       "dateFrom": "From date",
       "dateTo": "To date"
     },

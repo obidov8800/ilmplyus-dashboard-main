@@ -197,10 +197,84 @@
   background: #fff;
 }
 
-/* «Saralash» paneli — jadval ustida, jadval bilan bitta oq blok bo'lib turadi. */
-.payments-filter-panel {
+/* To'lovlar: tepada qidiruv + amal tugmalari, ostida filtrlar qatori. */
+.payments-filters.payments-filters--top {
+  margin-bottom: 12px;
+}
+
+/* Filtrlar qatori — «Chiqimlar» (`.users-filters` + `expenses.css`) bilan bir xil ko'rinish. */
+.payments-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.payments-filter-row > select,
+.payments-filter-row > input.payments-date-filter {
+  flex: 1 1 150px;
+  min-width: 150px;
+  max-width: 240px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid #dde1e7;
   background: #fff;
-  border-radius: 12px 12px 0 0;
+  outline: none;
+  font-family: noto-r, sans-serif;
+  font-size: 14px;
+  color: #1a2332;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.payments-filter-row > input.payments-date-filter {
+  padding: 0 12px;
+}
+
+.payments-filter-row > select:hover,
+.payments-filter-row > input.payments-date-filter:hover {
+  border-color: #b9c0cc;
+}
+
+.payments-filter-row > select:focus,
+.payments-filter-row > input.payments-date-filter:focus {
+  border-color: #003366;
+  box-shadow: 0 0 0 3px rgba(0, 51, 102, 0.1);
+}
+
+.payments-filters-clear {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid #dde1e7;
+  border-radius: 10px;
+  background: #fff;
+  color: #526071;
+  font: 14px noto-r, sans-serif;
+  cursor: pointer;
+}
+
+.payments-filters-clear:hover {
+  border-color: #b9c0cc;
+  color: #003366;
+}
+
+@media (max-width: 768px) {
+  .payments-filter-row > select,
+  .payments-filter-row > input.payments-date-filter {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .payments-filters-clear {
+    width: 100%;
+  }
 }
 
 /* Sichqoncha bilan "ushlab surish" (jadval keng bo'lganda) — `useDragScroll`. */
