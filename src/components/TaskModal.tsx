@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { API } from '@/api/api';
+import { fetchAllPages } from '@/api/fetchAllPages';
 import { useTranslation } from 'react-i18next';
 import { notifications } from '@mantine/notifications';
 import { useCreateMutation, useUpdateMutation } from '@/hooks/useMutations';
@@ -107,9 +108,8 @@ export default function TaskModal({
   const { data: allLids = [], isLoading: isLidsLoading } = useQuery<LidResult[], Error>({
     queryKey: ['lids'],
     queryFn: async () => {
-      const res = await API.get('/lids');
-      const d = res.data;
-      return Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : (d?.data?.data ?? []);
+      // Ilgari `/lids` faqat 1-sahifa (50 ta) olinardi — qolgan lidlar qidiruvda topilmasdi.
+      return fetchAllPages<LidResult>('/lids', { per_page: 1000 });
     },
     // Lid tanlovi — faqat rolda «Lidlar» sahifasi bo'lsa (ruxsatsiz so'rov yuborilmaydi).
     enabled: !isEdit && canViewLids,
@@ -117,11 +117,13 @@ export default function TaskModal({
 
   const lidResults = useMemo(() => {
     if (!lidSearch.trim()) return allLids;
-    const q = lidSearch.toLowerCase();
+    const q = lidSearch.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
     return allLids.filter(
       (lid) =>
-        lid.first_name?.toLowerCase().includes(q) ||
-        lid.last_name?.toLowerCase().includes(q) ||
+        `${lid.first_name ?? ''} ${lid.last_name ?? ''}`.toLowerCase().includes(q) ||
+        `${lid.last_name ?? ''} ${lid.first_name ?? ''}`.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && String((lid as { phone?: string }).phone ?? '').replace(/\D/g, '').includes(qDigits)) ||
         String(lid.id).includes(q),
     );
   }, [allLids, lidSearch]);

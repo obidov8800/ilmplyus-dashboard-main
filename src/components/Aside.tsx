@@ -554,7 +554,7 @@ const Aside = ({ collapsed, mobileOpen = false, onOpen, onClose, onMobileClose }
           })}
         </div>
       </div>
-      <div className="aside-version">1.5 versiya</div>
+      <div className="aside-version">1.7 versiya</div>
     </aside>
   );
 };

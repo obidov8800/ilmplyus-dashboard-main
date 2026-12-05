@@ -410,20 +410,34 @@ const Payments = () => {
 
     return payments
       .filter((u) => {
+        // Ilgari faqat «Familiya Ism» tartibi va ID solishtirilardi: «Ism Familiya» deb yozilsa yoki
+        // hisob raqami/telefon bilan qidirilsa topilmasdi; filial esa faqat `branch_id` dan olinardi.
         const searchValue = search.trim().toLowerCase();
+        const st = (u.student ?? {}) as { first_name?: string; last_name?: string; full_name?: string; student_code?: string; phone?: string };
+        const haystack = [
+          `${st.last_name ?? ''} ${st.first_name ?? ''}`,
+          `${st.first_name ?? ''} ${st.last_name ?? ''}`,
+          st.full_name ?? '',
+          (u as { full_name?: string }).full_name ?? '',
+          st.student_code ?? '',
+          st.phone ?? '',
+          String(u.id),
+        ]
+          .join(' | ')
+          .toLowerCase();
+        const matchSearch = !searchValue || haystack.includes(searchValue);
 
-        const fullName =
-          `${u.student?.last_name ?? ''} ${u.student?.first_name ?? ''}`.toLowerCase();
-
-        const id = String(u.id);
-
-        const matchSearch = fullName.includes(searchValue) || id.includes(searchValue);
-
+        // Apostrof turlari (' ‘ ’ ʻ ʼ `) bir xil deb olinadi: bazada `qr-to'lov`, tanlovda `QR-to‘lov` keladi —
+        // ilgari QR to'lovlar bu filtrda hech qachon topilmasdi.
+        const normMethod = (v: unknown) =>
+          String(v ?? '').trim().toLowerCase().replace(/[‘’ʻʼ`']/g, "'");
         const matchPaymentType = paymentTypeFilter
-          ? u.payment_method?.toLowerCase() === paymentTypeFilter.toLowerCase()
+          ? normMethod(u.payment_method) === normMethod(paymentTypeFilter)
           : true;
 
-        const matchBranch = branchFilter ? String(u.branch_id) === branchFilter : true;
+        const paymentBranchId =
+          u.branch_id ?? u.branch?.id ?? (u.student as { branch_id?: number } | undefined)?.branch_id;
+        const matchBranch = branchFilter ? String(paymentBranchId ?? '') === branchFilter : true;
 
         return matchSearch && matchPaymentType && matchBranch;
       })

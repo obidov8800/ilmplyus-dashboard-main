@@ -322,7 +322,22 @@ const Groups = () => {
 
   const groups: Group[] = useMemo(() => {
     return allGroups
-      .filter((g) => g.name.toLowerCase().includes(search.toLowerCase()))
+      // Qidiruv: guruh nomi, ID, o'qituvchi F.I.Sh. va kurs nomi bo'yicha (ilgari faqat nom, bo'sh joy ham hisobga olinardi).
+      .filter((g) => {
+        const q = search.trim().toLowerCase();
+        if (!q) return true;
+        const teacher = g.teacher as { first_name?: string; last_name?: string } | undefined;
+        const hay = [
+          g.name ?? '',
+          String(g.id),
+          teacher ? `${teacher.last_name ?? ''} ${teacher.first_name ?? ''}` : '',
+          teacher ? `${teacher.first_name ?? ''} ${teacher.last_name ?? ''}` : '',
+          g.course ? getLocalized(g.course, 'name', i18n.language) : '',
+        ]
+          .join(' | ')
+          .toLowerCase();
+        return hay.includes(q);
+      })
       .filter((g) => {
         if (!branchFilter) return true;
         // Backend `branch_id` (tekis) yoki `branch: { id }` (nested) qaytarishi
@@ -337,7 +352,7 @@ const Groups = () => {
         return yId != null && String(yId) === academicYearFilter;
       })
       .sort((a, b) => (sortAsc ? a.id - b.id : b.id - a.id));
-  }, [allGroups, search, branchFilter, academicYearFilter, sortAsc]);
+  }, [allGroups, search, branchFilter, academicYearFilter, sortAsc, i18n.language]);
 
   // Jadvalda ko'rsatish uchun klient tomonda sahifalash — backend
   // `/groups` hammasini bitta javobda qaytaradi, shu sabab shu yerda

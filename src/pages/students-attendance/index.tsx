@@ -18,11 +18,10 @@ import type {
   GroupData,
   MonthlyAttendanceResponse,
   PopoverState,
-  Student,
   StudentsResponse,
 } from '@/types/studentsAttendance.types';
 import type { Group } from '../../types/groups.types';
-import { fetchAllPages } from '@/api/fetchAllPages';
+import { parseGroupStudentsAttendance, type GroupStudentsAttendance } from './groupStudentsAttendance';
 import { groupDigits } from '@/utils/formatNumber';
 
 /** Backend status → badge klass + tarjima kaliti. */
@@ -269,7 +268,7 @@ const GroupSelector: React.FC = () => {
       (seeAll || (!!ownEmployeeId && Number(g.teacher?.id ?? g.teacher_id) === Number(ownEmployeeId))),
   );
 
-  const filtered = groups.filter((g) => g.name?.toLowerCase().includes(search.toLowerCase()));
+  const filtered = groups.filter((g) => String(g.name ?? '').toLowerCase().includes(search.trim().toLowerCase()));
 
   const formatDate = (d?: string) => {
     if (!d) return '';
@@ -412,9 +411,12 @@ const StudentsAttendance: React.FC = () => {
   const canViewAttendance = usePermission('student_attendance.view');
   const canCreateAttendance = usePermission('student_attendance.create');
   const canEditAttendance = usePermission('student_attendance.edit');
+  const canUpdateAttendance = usePermission('student_attendance.update');
+  const canBackdateAttendance = usePermission('student_attendance.backdate');
   const canDeleteAttendance = usePermission('student_attendance.delete');
-  const canStartLesson = canEditLesson;
-  const canEndLesson = canEditLesson;
+  const hasAttendanceEditPermission = canEditAttendance || canUpdateAttendance;
+  const canStartLesson = canEditLesson && !hasAttendanceEditPermission;
+  const canEndLesson = canEditLesson && !hasAttendanceEditPermission;
 
   // Guruh + davomat bo'yicha TO'LIQ ruxsatlari bo'lganlar (yoki admin) istalgan
   // O'TGAN dars sanasidagi davomat/bahoni tahrirlashi mumkin — "ongoing dars =
@@ -458,20 +460,31 @@ const StudentsAttendance: React.FC = () => {
 
   const todayStr = useMemo(() => toTashkentDate(new Date()), []);
 
-  const { data: studentsData } = useQuery<StudentsResponse>({
-    queryKey: ['students', groupId],
-    // `/students` 100 tadan sahifalaydi va guruh bo'yicha filtrlamaydi — 1-sahifa bilan
-    // cheklansak, 100 tadan keyingi o'quvchilar guruh davomatidan tushib qolardi.
-    queryFn: async (): Promise<StudentsResponse> => {
-      const all = await fetchAllPages<Student>('/students');
-      return {
-        data: all.filter((s) =>
-          s.groups?.some((g: { id: number }) => String(g.id) === String(groupId)),
-        ),
-      };
-    },
+  // Guruh o'quvchilari VA oylik davomat — ruxsatdan qat'i nazar HAR DOIM guruhning o'z endpointidan, bitta so'rovda:
+  //  `GET /groups/{id}/students-attendance?month=&year=` → `{ students: [{ ...o'quvchi, attendances: [...] }] }`.
+  //  (Ilgari barcha `/students` sahifalari yuklanib guruh bo'yicha ajratilardi, davomat esa alohida
+  //  `/student_attendance/monthly` so'rovi bilan olinardi.)
+  const { data: groupAttendance } = useQuery<GroupStudentsAttendance>({
+    queryKey: ['student_attendance', 'group', groupId, currentYear, currentMonth],
+    queryFn: () =>
+      API.get(`/groups/${groupId}/students-attendance`, {
+        params: { month: currentMonth + 1, year: currentYear },
+      }).then((res) => parseGroupStudentsAttendance(res.data, Number(groupId))),
     enabled: !!groupId,
+    // Oy almashtirilganda jadval bo'shab qolmasin — yangi javob kelguncha oldingisi ko'rinadi.
+    placeholderData: (prev) => prev,
   });
+  const studentsData: StudentsResponse | undefined = groupAttendance && { data: groupAttendance.students };
+  const attendanceData: MonthlyAttendanceResponse | undefined = groupAttendance?.attendance;
+  const sortedStudents = useMemo(
+    () =>
+      [...(studentsData?.data ?? [])].sort((a, b) => {
+        const nameA = `${a.first_name ?? ''} ${a.last_name ?? ''}`.trim();
+        const nameB = `${b.first_name ?? ''} ${b.last_name ?? ''}`.trim();
+        return nameA.localeCompare(nameB, 'uz', { sensitivity: 'base' }) || a.id - b.id;
+      }),
+    [studentsData?.data],
+  );
 
   // Guruh tafsiloti (nomi, dars kunlari) — `groups.show` bo'lsa `/groups/{id}`, bo'lmasa tanlov ro'yxatidan (nomi;
   // dars kunlari `/options/groups` ga backend topshirig'i B4 bilan qo'shiladi). Ruxsatsiz so'rov yuborilmaydi.
@@ -489,19 +502,6 @@ const StudentsAttendance: React.FC = () => {
         return option ? ({ id: option.id, name: option.label } as unknown as GroupData) : undefined;
       })();
   const canViewLessons = usePermission('lessons.view');
-
-  const { data: attendanceData } = useQuery<MonthlyAttendanceResponse>({
-    queryKey: ['student_attendance', 'monthly', groupId, currentYear, currentMonth],
-    queryFn: () =>
-      API.get('/student_attendance/monthly', {
-        params: {
-          group_id: groupId,
-          year: currentYear,
-          month: currentMonth + 1,
-        },
-      }).then((res) => res.data),
-    enabled: !!groupId,
-  });
 
   // Davomat faqat "ongoing" dars paytida qo'yiladi — bugungi darsni topamiz.
   // `silentError: true` — `lessons.view` ruxsati yo'q bo'lsa, butun sahifani
@@ -699,14 +699,17 @@ const StudentsAttendance: React.FC = () => {
     [currentYear, currentMonth, t],
   );
 
-  // Katakcha tahrirlanadimi: to'liq ruxsatlilar uchun — bugungi yoki O'TGAN har
-  // qanday dars sanasi; qolganlar uchun — faqat bugungi "ongoing" dars.
+  // Katakcha tahrirlanadimi: to'liq ruxsatlilar yoki `backdate` ruxsati borlar
+  // uchun o'tgan sanalar; qolganlar uchun — faqat bugungi "ongoing" dars.
   const isCellEditable = useCallback(
-    (dateStr: string) =>
-      canManageAnyAttendance
-        ? dateStr <= todayStr
-        : lessonActive && dateStr === todayStr,
-    [canManageAnyAttendance, lessonActive, todayStr],
+    (dateStr: string) => {
+      if (dateStr < todayStr) return canManageAnyAttendance || canBackdateAttendance;
+      if (dateStr === todayStr) {
+        return canManageAnyAttendance || lessonActive;
+      }
+      return false;
+    },
+    [canManageAnyAttendance, canBackdateAttendance, lessonActive, todayStr],
   );
 
   const handleCellClick = useCallback(
@@ -879,7 +882,7 @@ const StudentsAttendance: React.FC = () => {
             </tr>
           </thead>
           <tbody>
-            {studentsData?.data?.map((student) => (
+            {sortedStudents.map((student) => (
               <tr key={student.id}>
                 <td className="student-info-cell">
                   <div className="student-info-inner">
@@ -933,7 +936,7 @@ const StudentsAttendance: React.FC = () => {
       </div>
 
       <div className="mobile-cards">
-        {studentsData?.data?.map((student) => (
+        {sortedStudents.map((student) => (
           <div key={student.id} className="student-card">
             <div className="card-header">
               <img
@@ -987,14 +990,9 @@ const StudentsAttendance: React.FC = () => {
         ))}
       </div>
 
-      {/* Darsni boshlash/tugatish paneli — dars o'tadigan xodim (o'qituvchi)
-          uchun. Ko'rish uchun `lessons.create` (yoki backend qo'shsa
-          `lessons.start`/`lessons.end`) ruxsati kerak — davomatni faqat ko'rib
-          chiqadigan admin·menejerdan shu ruxsatni olib qo'ysangiz, «Darsni
-          boshlash / Bugun dars yo'q / Darsni tamomlash» va dars-mavzusi oynasi
-          umuman chiqmaydi. (Avtomatik ochiladigan oyna uchun qo'shimcha
-          `isTeachingStaff` sharti bor — u faqat «Pedagog xodimlar» bo'limidagi
-          foydalanuvchiga o'z-o'zidan ochiladi.) */}
+      {/* Dars boshqaruvi `lessons.edit` huquqiga ega va davomatni tahrirlamaydigan
+          foydalanuvchiga ko'rsatiladi. Davomatni tahrirlash huquqi bo'lsa,
+          boshlash/yakunlash tugmalari hamda avtomatik mavzu oynasi yashiriladi. */}
       {(canStartLesson || canEndLesson) && (
         <div className="lesson-control-fixed">
           {canStartLesson &&

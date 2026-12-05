@@ -13,7 +13,7 @@ import { Protected } from '@/components/Protected';
 import { usePermission } from '@/hooks/usePermission';
 import { useOptions } from '@/hooks/useOptions';
 import type { Branch } from '@/types/common.types';
-import { formatDateTime } from '@/utils/date';
+import { formatDateTime, toTashkentDate } from '@/utils/date';
 import StatusBadge from '@/components/StatusBadge';
 import { statusTone } from '@/utils/statusTone';
 
@@ -479,8 +479,9 @@ const DebtsPage = () => {
         if (tr.giver_jamgarma_id !== fid && tr.receiver_jamgarma_id !== fid) return false;
       }
       if (filterCashier && tr.sender_name !== filterCashier) return false;
-      if (filterStatus && tr.status !== filterStatus) return false;
-      if (filterDate && (tr.created_at || '').slice(0, 10) !== filterDate) return false;
+      // «Kutilmoqda» jadvalda `sent` holatini ham bildiradi — filtr ham ikkalasini qamrab oladi.
+      if (filterStatus && (filterStatus === 'pending' ? !isPendingStatus(tr.status) : tr.status !== filterStatus)) return false;
+      if (filterDate && toTashkentDate(tr.created_at) !== filterDate) return false;
       if (filterBranch) {
         const bid = Number(filterBranch);
         if (tr.giver_jamgarma?.branch_id !== bid && tr.receiver_jamgarma?.branch_id !== bid) {

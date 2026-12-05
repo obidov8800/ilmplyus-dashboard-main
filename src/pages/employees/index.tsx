@@ -872,12 +872,17 @@ export default function Employees() {
       );
     }
     if (!search.trim()) return all;
-    const q = search.toLowerCase();
+    // Ilgari qidiruv matni kesilmasdi (oxiridagi bo'sh joy bilan hech narsa topilmasdi) va telefoni yo'q
+    // xodimda `e.phone.toLowerCase()` xato berib, butun ro'yxat qulardi. Telefon raqamlar bo'yicha solishtiriladi.
+    const q = search.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
     return all.filter(
       (e) =>
-        e.full_name.toLowerCase().includes(q) ||
-        e.phone.toLowerCase().includes(q) ||
-        e.branch?.name_uz?.toLowerCase().includes(q),
+        String(e.full_name ?? '').toLowerCase().includes(q) ||
+        String(e.phone ?? '').toLowerCase().includes(q) ||
+        (qDigits.length >= 3 && String(e.phone ?? '').replace(/\D/g, '').includes(qDigits)) ||
+        String(e.id) === q ||
+        !!e.branch?.name_uz?.toLowerCase().includes(q),
     );
   }, [allEmployees, search, branchFilter, departmentFilter, employeeDepartments]);
 

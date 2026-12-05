@@ -155,7 +155,7 @@ const AcademicYears = () => {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return years
-      .filter((y) => !term || y.name.toLowerCase().includes(term))
+      .filter((y) => !term || String(y.name ?? '').toLowerCase().includes(term))
       .filter((y) => !statusFilter || y.status === statusFilter)
       .sort((a, b) => (sortAsc ? a.id - b.id : b.id - a.id));
   }, [years, search, statusFilter, sortAsc]);

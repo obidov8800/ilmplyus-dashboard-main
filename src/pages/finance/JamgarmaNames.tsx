@@ -269,7 +269,7 @@ const JamgarmaNamesPage = () => {
       rows = rows.filter((n) => (n.branch_ids ?? []).includes(Number(branchFilter)));
     }
     if (search) {
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       rows = rows.filter(
         (n) =>
           (n.name_uz || '').toLowerCase().includes(q) ||

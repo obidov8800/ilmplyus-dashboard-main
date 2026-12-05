@@ -1,4 +1,5 @@
 import { API } from "@/api/api";
+import { fetchAllPages } from "@/api/fetchAllPages";
 import { normalizeInterestColor } from "@/types/lid.types";
 import type {
   LidComment,
@@ -111,4 +112,14 @@ export async function updateLidInterestColor(
   color: LidInterestColor | null,
 ): Promise<void> {
   await API.patch(`/lids/${id}`, { color });
+}
+
+/**
+ * BARCHA lidlar (barcha sahifalar) — qidiruv/filtr yoqilganda ishlatiladi.
+ * `/lids` server tomonda 20 tadan sahifalanadi va `search`/filtr parametrlarini qo'llamaydi,
+ * shuning uchun qidiruv faqat joriy sahifadagi 20 ta lid ustida emas, hamma lid ustida bajarilishi uchun.
+ */
+export async function fetchAllLidsList(): Promise<Lid[]> {
+  const list = await fetchAllPages<Lid>("/lids", { per_page: 1000 });
+  return list.map(normalizeLid);
 }

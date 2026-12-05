@@ -129,7 +129,12 @@ const Users = () => {
   const filtered = useMemo(() => {
     return allUsers
       .filter((u) => {
-        const matchSearch = u.full_name.toLowerCase().includes(search.toLowerCase());
+        const q = search.trim().toLowerCase();
+        // Login (username) bo'yicha ham qidiriladi — ilgari faqat F.I.Sh.
+        const matchSearch =
+          !q ||
+          String(u.full_name ?? '').toLowerCase().includes(q) ||
+          String((u as { username?: string }).username ?? '').toLowerCase().includes(q);
         const matchRole = role ? u.roles?.some((r) => r.name === role) : true;
         const matchBranch = branchFilter
           ? (u.branches ?? []).some((b) => String(b.id) === branchFilter) ||

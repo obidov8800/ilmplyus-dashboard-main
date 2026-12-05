@@ -239,7 +239,7 @@ const PayrollSheetPage = ({ type }: Props) => {
           !inSheet.has(c.employee_id) &&
           c.branch_id === effectiveBranchId &&
           (!departmentId || String(c.department_id ?? '') === departmentId) &&
-          (!needle || c.employee_name.toLowerCase().includes(needle)),
+          (!needle || String(c.employee_name ?? '').toLowerCase().includes(needle)),
       )
       .sort((a, b) => a.employee_name.localeCompare(b.employee_name))
       .map(placeholderRow);

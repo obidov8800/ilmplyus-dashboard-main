@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   studentAPI,
@@ -45,11 +45,45 @@ const formatDateTime = (iso: string) => {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const formatBalance = (value: unknown) => {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return '-';
+  return num.toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace(/,/g, '.');
+};
+
+/**
+ * Filtr/sahifalash holati sessionStorage'da saqlanadi: boshqa sahifaga o'tib
+ * (yoki «Orqaga» bosib) qaytilganda filtrlar qayta tanlanmasdan tiklanadi.
+ */
+const FILTERS_STORAGE_KEY = 'students-list-filters';
+
+interface StudentsFilterState {
+  branch: string;
+  group: string;
+  teacher: string;
+  search: string;
+  contract: string;
+  active: string;
+  page: number;
+  pageSize: number;
+  sortAsc: boolean;
+}
+
+const readStoredFilters = (): Partial<StudentsFilterState> => {
+  try {
+    const raw = sessionStorage.getItem(FILTERS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<StudentsFilterState>) : {};
+  } catch {
+    return {};
+  }
+};
+
 const isEnabledFlag = (value: unknown) =>
   value === true || value === 1 || value === '1' || value === 'true';
 
 const Students = () => {
   const { t, i18n } = useTranslation();
+  const [storedFilters] = useState(readStoredFilters);
 
   const { isVisible, visibleColumns } = useTableColumns('students');
   const colCount = 2 + (isVisible('id') ? 1 : 0) + visibleColumns.length;
@@ -63,7 +97,7 @@ const Students = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<number | 'all' | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sortAsc, setSortAsc] = useState(storedFilters.sortAsc ?? false);
   const [viewingItem, setViewingItem] = useState<Student | null>(null);
   const [editingItem, setEditingItem] = useState<Student | null>(null);
   const [formData, setFormData] = useState<StudentPayload>({
@@ -73,13 +107,33 @@ const Students = () => {
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [branchFilter, setBranchFilter] = useState('');
-  const [groupFilter, setGroupFilter] = useState('');
-  const [searchFilter, setSearchFilter] = useState('');
-  const [contractFilter, setContractFilter] = useState('');
-  const [activeFilter, setActiveFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(storedFilters.page ?? 1);
+  const [pageSize, setPageSize] = useState(storedFilters.pageSize ?? 20);
+  const [branchFilter, setBranchFilter] = useState(storedFilters.branch ?? '');
+  const [groupFilter, setGroupFilter] = useState(storedFilters.group ?? '');
+  const [teacherFilter, setTeacherFilter] = useState(storedFilters.teacher ?? '');
+  const [searchFilter, setSearchFilter] = useState(storedFilters.search ?? '');
+  const [contractFilter, setContractFilter] = useState(storedFilters.contract ?? '');
+  const [activeFilter, setActiveFilter] = useState(storedFilters.active ?? '');
+
+  useEffect(() => {
+    const state: StudentsFilterState = {
+      branch: branchFilter,
+      group: groupFilter,
+      teacher: teacherFilter,
+      search: searchFilter,
+      contract: contractFilter,
+      active: activeFilter,
+      page: currentPage,
+      pageSize,
+      sortAsc,
+    };
+    try {
+      sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* storage to'la yoki o'chirilgan — filtrlar faqat shu sessiyada qoladi */
+    }
+  }, [branchFilter, groupFilter, teacherFilter, searchFilter, contractFilter, activeFilter, currentPage, pageSize, sortAsc]);
   const canViewStudentContracts = usePermission('student_contracts.view');
   const canViewPreschoolContracts = usePermission('preschool_contracts.view');
   // Shartnoma holatini qo'lda o'zgartirish — backend (stage16) `student_contracts.edit|preschool_contracts.edit` talab qiladi.
@@ -155,8 +209,14 @@ const Students = () => {
     switch (colId) {
       case 'full_name':
         return item.full_name;
-      case 'birth_date':
-        return item.birth_date ? formatDate(item.birth_date) : '-';
+      case 'balance': {
+        const num = Number(item.balance ?? 0);
+        return (
+          <span style={{ color: num < 0 ? '#dc2626' : undefined, fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {formatBalance(item.balance)}
+          </span>
+        );
+      }
       case 'username':
         return item.username;
       case 'branch':
@@ -208,13 +268,31 @@ const Students = () => {
   const isContractConfirmed = (student: Student) =>
     isEnabledFlag(student.is_contract_confirmed) || confirmedContractStudentIds.has(student.id);
 
+  // O'qituvchi filtri: faqat o'quvchilar guruhlarida haqiqatan uchraydigan o'qituvchilar.
+  const availableTeachers = useMemo(() => {
+    const ids = new Set<number>();
+    (students ?? []).forEach((student) => {
+      student.groups?.forEach((group) => {
+        if (group.teacher_id != null) ids.add(Number(group.teacher_id));
+      });
+    });
+    return [...ids]
+      .map((id) => ({ id, label: nameOf(teachers, id) }))
+      .sort((a, b) => a.label.localeCompare(b.label, i18n.language));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [students, teachers, i18n.language]);
+
   const availableGroups = useMemo(() => {
     const groups = new Map<number, StudentGroup>();
     (students ?? []).forEach((student) => {
-      student.groups?.forEach((group) => groups.set(group.id, group));
+      student.groups?.forEach((group) => {
+        // O'qituvchi tanlangan bo'lsa, guruh ro'yxati shu o'qituvchining guruhlari bilan cheklanadi.
+        if (teacherFilter && String(group.teacher_id) !== teacherFilter) return;
+        groups.set(group.id, group);
+      });
     });
     return [...groups.values()].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), i18n.language));
-  }, [students, i18n.language]);
+  }, [students, teacherFilter, i18n.language]);
 
   const sorted = useMemo(
     () => {
@@ -222,6 +300,7 @@ const Students = () => {
       return (students || [])
         .filter((student) => !branchFilter || String(student.branch_id) === branchFilter)
         .filter((student) => !groupFilter || student.groups?.some((group) => String(group.id) === groupFilter))
+        .filter((student) => !teacherFilter || student.groups?.some((group) => String(group.teacher_id) === teacherFilter))
         .filter((student) => {
           if (!contractFilter) return true;
           return isContractConfirmed(student) === (contractFilter === 'confirmed');
@@ -238,7 +317,7 @@ const Students = () => {
         .slice()
         .sort((a, b) => (sortAsc ? a.id - b.id : b.id - a.id));
     },
-    [students, branchFilter, groupFilter, contractFilter, activeFilter, searchFilter, sortAsc, i18n.language, confirmedContractStudentIds],
+    [students, branchFilter, groupFilter, teacherFilter, contractFilter, activeFilter, searchFilter, sortAsc, i18n.language, confirmedContractStudentIds],
   );
 
   // Backend sahifalarini yuqorida birlashtiramiz; quyidagi sahifalash va filtrlar
@@ -733,6 +812,28 @@ const Students = () => {
             <option key={group.id} value={group.id}>{group.name}</option>
           ))}
         </select>
+        <select
+          value={teacherFilter}
+          aria-label={t('students.teacher')}
+          onChange={(e) => {
+            const next = e.target.value;
+            setTeacherFilter(next);
+            // Tanlangan guruh yangi o'qituvchiga tegishli bo'lmasa, guruh filtrini tozalaymiz.
+            if (next && groupFilter) {
+              const stillValid = (students ?? []).some((s) =>
+                s.groups?.some((g) => String(g.id) === groupFilter && String(g.teacher_id) === next),
+              );
+              if (!stillValid) setGroupFilter('');
+            }
+            setCurrentPage(1);
+            setSelected([]);
+          }}
+        >
+          <option value="">{t('students.teacher')}</option>
+          {availableTeachers.map((teacher) => (
+            <option key={teacher.id} value={teacher.id}>{teacher.label}</option>
+          ))}
+        </select>
         <input
           type="search"
           value={searchFilter}
@@ -768,12 +869,13 @@ const Students = () => {
           <option value="active">{t('students.active')}</option>
           <option value="inactive">{t('students.inactive')}</option>
         </select>
-        {(branchFilter || groupFilter || searchFilter || contractFilter || activeFilter) && (
+        {(branchFilter || groupFilter || teacherFilter || searchFilter || contractFilter || activeFilter) && (
           <button
             className="students-clear-filters"
             onClick={() => {
               setBranchFilter('');
               setGroupFilter('');
+              setTeacherFilter('');
               setSearchFilter('');
               setContractFilter('');
               setActiveFilter('');

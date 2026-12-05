@@ -36,9 +36,9 @@ interface Commission {
 }
 
 interface FormData {
-  /** Ro'yxatdagi tanish usul kaliti yoki `OTHER_METHOD` (yangi usul qo'lda yoziladi). */
+  /** Ro'yxatdagi usul kaliti yoki `OTHER_METHOD` (yangi usul qo'lda yoziladi). */
   payment_method: string;
-  /** `payment_method === OTHER_METHOD` bo'lganda — yangi usulning kaliti (masalan `uzcard`). */
+  /** `payment_method === OTHER_METHOD` bo'lganda — yangi usul nomi (masalan `uzcard`). */
   custom_method: string;
   commission_percent: string;
   notes: string;
@@ -133,8 +133,7 @@ const Commissions = () => {
     },
   });
 
-  /** Tahrirda faqat shu 4 maydon o'zgaradi — `payment_method` o'zgarmaydi. */
-  const buildUpdatePayload = () => ({
+  const buildCommissionPayload = () => ({
     commission_percent: Number(formData.commission_percent),
     notes: formData.notes.trim() || null,
     is_active: formData.is_active,
@@ -148,7 +147,7 @@ const Commissions = () => {
 
   const createMutation = useMutation({
     mutationFn: async () =>
-      API.post(BASE_URL, { payment_method: resolvedPaymentMethod(), ...buildUpdatePayload() }),
+      API.post(BASE_URL, { payment_method: resolvedPaymentMethod(), ...buildCommissionPayload() }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       resetForm();
@@ -160,11 +159,16 @@ const Commissions = () => {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (id: number) => API.put(`${BASE_URL}/${id}`, buildUpdatePayload()),
+    mutationFn: async (id: number) =>
+      API.put(`${BASE_URL}/${id}`, {
+        payment_method: formData.payment_method.trim(),
+        ...buildCommissionPayload(),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       resetForm();
     },
+    onError: (error) => setMethodError(paymentMethodErrorOf(error)),
   });
 
   const deleteMutation = useMutation({
@@ -254,13 +258,16 @@ const Commissions = () => {
               <div className="subcategory-form-group">
                 <label>{t('commissions.paymentType')}</label>
                 {editingItem ? (
-                  // To'lov usuli tahrirda o'zgarmaydi — boshqa usul kerak bo'lsa yangisi qo'shiladi.
-                  <>
-                    <input type="text" value={paymentMethodLabel(editingItem.payment_method)} disabled />
-                    <small style={{ color: '#6b7280', fontSize: 12 }}>
-                      {t('commissions.methodLockedHint')}
-                    </small>
-                  </>
+                  <input
+                    type="text"
+                    value={formData.payment_method}
+                    onChange={(e) => {
+                      setFormData({ ...formData, payment_method: e.target.value });
+                      setMethodError(null);
+                    }}
+                    maxLength={50}
+                    required
+                  />
                 ) : (
                   <select
                     value={formData.payment_method}

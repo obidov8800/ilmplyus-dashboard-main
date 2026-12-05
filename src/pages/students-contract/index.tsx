@@ -1,4 +1,5 @@
 import { useBulkDelete } from '@/hooks/useBulkDelete';
+import { toTashkentDate } from '@/utils/date';
 import { usePermission } from '@/hooks/usePermission';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
@@ -208,9 +209,7 @@ const AdultContractForm = () => {
     queryKey: ['lids-all'],
     enabled: canViewLids,
     queryFn: () =>
-      API.get('/lids', { params: { per_page: 1000 } }).then((res) =>
-        Array.isArray(res.data) ? res.data : res.data?.data || [],
-      ),
+      fetchAllPages<any>('/lids', { per_page: 1000 }),
   });
 
   const { data: allBranches } = useOptions('branches');
@@ -229,7 +228,7 @@ const AdultContractForm = () => {
 
   const searchResults = useMemo(() => {
     if (!lidSearchTerm) return [];
-    const term = lidSearchTerm.toLowerCase();
+    const term = lidSearchTerm.trim().toLowerCase();
     return (allLids || [])
       .filter((lid: Lid) => {
         const fullName = `${lid.first_name || ''} ${lid.last_name || ''}`.toLowerCase();
@@ -1195,12 +1194,16 @@ const StudentsContract = () => {
     if (filters.course && contractCourse(c) !== filters.course) return false;
     if (filters.group && contractGroup(c) !== filters.group) return false;
     if (filters.status && c.status !== filters.status) return false;
-    if (filters.date && (c.created_at ?? '').slice(0, 10) !== filters.date) return false;
+    if (filters.date && toTashkentDate(c.created_at) !== filters.date) return false;
     if (searchNeedle) {
       const person = getMainPerson(c);
       const haystack =
-        `${c.contract_number ?? ''} ${person.name} ${person.phone} ${contractBranch(c)} ${contractGroup(c)} ${contractCourse(c)}`.toLowerCase();
-      if (!haystack.includes(searchNeedle)) return false;
+        `${c.contract_number ?? ''} ${person.name} ${person.phone} ${String(person.phone ?? '').replace(/\D/g, '')} ${contractBranch(c)} ${contractGroup(c)} ${contractCourse(c)}`.toLowerCase();
+      if (!haystack.includes(searchNeedle)) {
+        // Ism-familiya teskari tartibda yozilsa ham topilsin: har bir so'z alohida mos kelishi kifoya.
+        const words = searchNeedle.split(/\s+/).filter(Boolean);
+        if (words.length < 2 || !words.every((w) => haystack.includes(w))) return false;
+      }
     }
     return true;
   });

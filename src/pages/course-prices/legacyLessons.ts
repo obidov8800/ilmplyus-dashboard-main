@@ -1,14 +1,9 @@
 import type { CoursePrice } from '../../types';
 
 /**
- * Kurs narxi — faqat OYLIK summa. Darslar soni / bir dars narxi guruhdagi dars kunlaridan hisoblanadi, shu sabab
- * narx formasida va importda ular yo'q.
- *
- * Lekin backend (`StoreCoursePriceRequest`) hozircha `lessons_count` va `lesson_price` ni talab qiladi, davomatdan
- * yechishda (`StudentAttendanceBillingService`) esa `lesson_price` ishlatiladi. Shuning uchun yangi narxga shu kurs
- * (filial+kurs+daraja) oldingi narxidagi darslar soni (bo'lmasa `DEFAULT_LESSONS_COUNT`) olinadi va bir dars narxi
- * yangi oylik narxdan shu son bo'yicha hisoblanadi — balansdan yechish avvalgidek qoladi. Backend guruh kunlaridan
- * hisoblashga o'tgach (`backend-topshiriqlar-2026-10-31.md`), bu fayl o'chiriladi va maydonlar yuborilmaydi.
+ * Dashboard narx shakli darslar soni va bitta dars narxini so'raydi. Excel importida bu maydonlar yo'q, shu sabab
+ * import payloadi oldingi yozuvdagi darslar soni (bo'lmasa standart 12) va oylik narxdan hisoblangan dars narxidan
+ * foydalanadi. Backend davomat hisobida `lesson_price` ni ishlatadi.
  */
 export const DEFAULT_LESSONS_COUNT = 12;
 
@@ -28,6 +23,30 @@ export function previousLessonsCount(
     )
     .sort((a, b) => b.id - a.id)[0];
   return last && last.lessons_count > 0 ? last.lessons_count : DEFAULT_LESSONS_COUNT;
+}
+
+/** Shu yozuvdagi bir dars narxi; eski yozuvda bo'lmasa oylik narxdan hisoblanadi. */
+export function previousLessonPrice(
+  prices: CoursePrice[],
+  branchId: number | string,
+  courseId: number | string,
+  levelId: number | string,
+): number {
+  const last = prices
+    .filter(
+      (p) =>
+        String(p.branch_id) === String(branchId) &&
+        String(p.course_id) === String(courseId) &&
+        String(p.level_id) === String(levelId),
+    )
+    .sort((a, b) => b.id - a.id)[0];
+  if (!last) return 0;
+
+  const savedPrice = Number(last.lesson_price);
+  if (Number.isFinite(savedPrice) && savedPrice > 0) return savedPrice;
+
+  const lessonsCount = Number(last.lessons_count) || DEFAULT_LESSONS_COUNT;
+  return Math.round((Number(last.new_price) || 0) / lessonsCount);
 }
 
 /** Backend talab qiladigan `lessons_count` + `lesson_price` (= oylik narx ÷ darslar soni). */

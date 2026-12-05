@@ -4,12 +4,11 @@ import { useTranslation } from 'react-i18next';
 import TaskCard from '@/components/TaskCard';
 import TaskModal from '@/components/TaskModal';
 import './tasks.css';
-import { API } from '@/api/api';
+import { fetchAllPages } from '@/api/fetchAllPages';
 import { Protected } from '@/components/Protected';
 import { usePermission } from '@/hooks/usePermission';
 import useAuthStore from '@/store/useAuthStore';
 import PaginationBar from '@/components/Pagination/PaginationBar';
-import { normalizePaginated } from '@/utils/normalizePaginated';
 import type { Task, TaskStatus } from '@/types/tasks.types';
 import { useOptions } from '@/hooks/useOptions';
 
@@ -43,28 +42,29 @@ export default function Tasks() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
+  // `/tasks` backendda 15 tadan sahifalanadi va `per_page`/holat/operator filtrlarini qabul qilmaydi.
+  // Ilgari filtr faqat joriy sahifadagi 15 ta vazifa ustida ishlardi (boshqa sahifalardagilar
+  // chiqmasdi, jami soni ham noto'g'ri edi). Endi barcha sahifalar yig'iladi, filtr va sahifalash mijozda.
   const {
-    data: tasksRawResponse,
+    data: allTasks = [],
     isLoading,
     isError,
-  } = useQuery<unknown, Error>({
-    queryKey: ['tasks', page, pageSize],
-    queryFn: () => API.get('/tasks', { params: { page, per_page: pageSize } }).then((r) => r.data),
+  } = useQuery<Task[], Error>({
+    queryKey: ['tasks', 'all'],
+    queryFn: () => fetchAllPages<Task>('/tasks'),
     placeholderData: keepPreviousData,
   });
 
-  const {
-    items: tasksRaw,
-    total: tasksTotal,
-    totalPages: tasksTotalPages,
-  } = normalizePaginated<Task>(tasksRawResponse, page, pageSize);
-
-  const filteredTasks: Task[] = (tasksRaw ?? []).filter((task) => {
+  const matchedTasks: Task[] = allTasks.filter((task) => {
     const statusMatch = activeFilter === 'barchasi' || task.status === activeFilter;
     const operatorMatch =
       effectiveOperatorFilter === '' || task.operator_id === Number(effectiveOperatorFilter);
     return statusMatch && operatorMatch;
   });
+  const tasksTotal = matchedTasks.length;
+  const tasksTotalPages = Math.max(1, Math.ceil(tasksTotal / pageSize));
+  const safePage = Math.min(page, tasksTotalPages);
+  const filteredTasks: Task[] = matchedTasks.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   function getShortName(fullName: string) {
     const parts = fullName.split(' ');
@@ -181,7 +181,7 @@ export default function Tasks() {
 
       {!isLoading && !isError && (
         <PaginationBar
-          page={page}
+          page={safePage}
           totalPages={tasksTotalPages}
           total={tasksTotal}
           pageSize={pageSize}

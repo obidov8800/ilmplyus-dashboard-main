@@ -14,7 +14,7 @@ interface ColumnOrder {
 
 /**
  * Saqlangan tartibni joriy ustunlar ro'yxatiga moslaydi:
- * saqlangan tartib saqlanadi, yangi ustunlar oxiriga qo'shiladi,
+ * saqlangan tartib saqlanadi, yangi ustunlar default tartibdagi o'z joyiga qo'shiladi,
  * endi mavjud bo'lmagan ("chiqindi") kalitlar tashlab yuboriladi.
  * Backend noma'lum kalitlarni o'chirmagani uchun filtrlash shu yerda bo'ladi.
  *
@@ -30,8 +30,13 @@ export function mergeColumnOrder(
   if (pageId && isLegacyDefaultOrder(pageId, stored)) return defaultColumns;
 
   const combined = [...stored];
-  defaultColumns.forEach((col) => {
-    if (!combined.includes(col)) combined.push(col);
+  defaultColumns.forEach((col, index) => {
+    if (combined.includes(col)) return;
+    // Yangi ustun oxiriga emas, default tartibdagi oldingi qo'shnisidan keyin qo'yiladi
+    // (masalan, «Tug‘ilgan sana» o'rniga kelgan «Balans» F.I.Sh dan keyin turadi).
+    const prev = defaultColumns.slice(0, index).reverse().find((c) => combined.includes(c));
+    if (prev) combined.splice(combined.indexOf(prev) + 1, 0, col);
+    else combined.unshift(col);
   });
 
   return combined.filter((col) => defaultColumns.includes(col));

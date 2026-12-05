@@ -174,13 +174,17 @@ const LessonSchedule = () => {
   }, [groups]);
 
   const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return groups.filter((g) => {
+      // O'qituvchi ism va familiya bo'yicha (ikkala tartibda) ham qidiriladi.
+      const tFirst = String(g.teacher?.first_name ?? '').toLowerCase();
+      const tLast = String((g.teacher as { last_name?: string } | undefined)?.last_name ?? '').toLowerCase();
       const matchesSearch =
-        g.name.toLowerCase().includes(search.toLowerCase()) ||
-        (g.course ? getLocalized(g.course, 'name', lang).toLowerCase() : '').includes(
-          search.toLowerCase(),
-        ) ||
-        g.teacher?.first_name.toLowerCase().includes(search.toLowerCase());
+        !q ||
+        String(g.name ?? '').toLowerCase().includes(q) ||
+        (g.course ? String(getLocalized(g.course, 'name', lang) ?? '').toLowerCase() : '').includes(q) ||
+        `${tFirst} ${tLast}`.includes(q) ||
+        `${tLast} ${tFirst}`.includes(q);
 
       const matchesTeacher = !teacherFilter || g.teacher?.id === Number(teacherFilter);
 

@@ -171,8 +171,9 @@ const Questions = () => {
   const { data: questionsData, isLoading: questionsLoading } = useQuery<QuestionsResponse>({
     queryKey: ['questions', viewingTest?.id],
     queryFn: async () => {
-      const { data } = await API.get('/questions', { params: { test_id: viewingTest?.id } });
-      return data;
+      // `/questions` 30 tadan sahifalaydi — ilgari testda 30 tadan ko'p savol bo'lsa, qolgani ko'rinmasdi.
+      const data = await fetchAllPages<TestQuestion>('/questions', { test_id: viewingTest?.id });
+      return { data };
     },
     enabled: !!viewingTest,
   });
@@ -334,7 +335,7 @@ const Questions = () => {
   const filtered = useMemo(() => {
     const tests = apiData?.data || [];
     return tests
-      .filter((t) => t.name.toLowerCase().includes(search.toLowerCase()))
+      .filter((t) => String(t.name ?? '').toLowerCase().includes(search.trim().toLowerCase()))
       .filter((t) => !branchFilter || String(t.branch_id) === branchFilter)
       .filter((t) => !courseFilter || String(t.course_id) === courseFilter)
       .filter((t) => !levelFilter || String(t.level_id) === levelFilter)

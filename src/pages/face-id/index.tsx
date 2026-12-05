@@ -460,11 +460,11 @@ export default function FaceId() {
       all = all.filter((d) => String(d.branch_id) === branchFilter);
     }
     if (!search.trim()) return all;
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return all.filter(
       (d) =>
-        d.name.toLowerCase().includes(q) ||
-        d.ip_address.toLowerCase().includes(q) ||
+        String(d.name ?? '').toLowerCase().includes(q) ||
+        String(d.ip_address ?? '').toLowerCase().includes(q) ||
         d.branch?.name_uz?.toLowerCase().includes(q),
     );
   }, [data, search, branchFilter]);

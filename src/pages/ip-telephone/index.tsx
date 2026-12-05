@@ -41,6 +41,26 @@ interface HistoryResponse {
   data: CallRecord[];
 }
 
+
+/**
+ * Qo'ng'iroq qidiruvi: mijoz raqami yoki operator ichki raqami bo'yicha.
+ * Raqam probel/«+»/qavs bilan yozilsa ham (masalan «+998 90 123-45-67») topiladi —
+ * ilgari xom matn solishtirilgani uchun faqat aynan bir xil yozilgan raqam topilardi.
+ */
+const matchesCallSearch = (rawSearch: string, client: string, op: string): boolean => {
+  const q = rawSearch.trim().toLowerCase();
+  if (!q) return true;
+  const c = String(client ?? '').toLowerCase();
+  const o = String(op ?? '').toLowerCase();
+  if (c.includes(q) || o.includes(q)) return true;
+  const digits = q.replace(/\D/g, '');
+  if (!digits) return false;
+  const cDigits = c.replace(/\D/g, '');
+  const oDigits = o.replace(/\D/g, '');
+  const variants = digits.startsWith('998') && digits.length > 9 ? [digits, digits.slice(3)] : [digits];
+  return variants.some((d) => cDigits.includes(d) || oDigits.includes(d));
+};
+
 const BASE_URL = 'https://mainoffice.uz:8181';
 
 /** Bitta so'rovda olinadigan yozuvlar soni. */
@@ -1675,7 +1695,7 @@ const IPTelephone: React.FC = () => {
     const { client, direction } = getCallInfo(r);
     const op = recordOpLogin(r);
 
-    const matchSearch = !search || client.includes(search) || op.includes(search);
+    const matchSearch = matchesCallSearch(search, client, op);
 
     let matchTab = true;
     if (activeFilter === 'missed') matchTab = r.status === 'NO ANSWER';
@@ -1686,7 +1706,8 @@ const IPTelephone: React.FC = () => {
     const matchDate = (() => {
       if (!dateFrom && !dateTo) return true;
       const recDate = new Date(r.vaqt);
-      if (dateFrom && recDate < new Date(dateFrom)) return false;
+      // `new Date('YYYY-MM-DD')` UTC yarim tuni (Toshkentda 05:00) — mahalliy kun boshi olinadi.
+      if (dateFrom && recDate < new Date(dateFrom + 'T00:00:00')) return false;
       if (dateTo && recDate > new Date(dateTo + 'T23:59:59')) return false;
       return true;
     })();

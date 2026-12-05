@@ -1,6 +1,6 @@
 import { Button, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import useAuthStore from '../store/useAuthStore';
+import { logoutCurrentSession } from '../utils/logout';
 
 /**
  * Foydalanuvchida birorta sahifaga ruxsat yo'q (rol hali sozlanmagan). Bosh sahifa (`/`) endi dashboard
@@ -8,7 +8,6 @@ import useAuthStore from '../store/useAuthStore';
  */
 const NoAccess = () => {
   const { t } = useTranslation();
-  const logout = useAuthStore((state) => state.logout);
 
   return (
     <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh' }}>
@@ -16,7 +15,7 @@ const NoAccess = () => {
         <i className="fa-solid fa-lock" style={{ fontSize: 40, color: '#94a3b8' }} />
         <Title order={3}>{t('noAccess.title')}</Title>
         <Text c="dimmed">{t('noAccess.text')}</Text>
-        <Button variant="light" mt="sm" onClick={() => logout()}>
+        <Button variant="light" mt="sm" onClick={() => void logoutCurrentSession()}>
           {t('noAccess.logout')}
         </Button>
       </Stack>

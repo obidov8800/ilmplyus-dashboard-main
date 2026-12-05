@@ -175,12 +175,14 @@ const DailyCashReports = () => {
       const { data } = await API.get('/daily-cash-reports', { params: { ...params, page } });
       // Paginator bo'lmasa (oddiy massiv) — hammasi bitta sahifa deb qaraladi.
       const rows: DailyCashReport[] = Array.isArray(data) ? data : (data?.data ?? []);
-      const meta = data?.meta;
+      // Backend oddiy paginatorni qaytaradi (`total`/`last_page` ILDIZDA); resurs to'plamida — `meta` ichida.
+      // Ilgari faqat `meta` o'qilib, har doim 1 sahifa ko'rinardi.
+      const meta = data?.meta ?? (Array.isArray(data) ? undefined : data);
       return {
         rows: Array.isArray(rows) ? rows : [],
-        total: meta?.total ?? rows.length,
-        perPage: meta?.per_page ?? FALLBACK_PER_PAGE,
-        lastPage: meta?.last_page ?? 1,
+        total: Number(meta?.total ?? rows.length),
+        perPage: Number(meta?.per_page ?? FALLBACK_PER_PAGE),
+        lastPage: Number(meta?.last_page ?? 1),
       };
     },
     // Sahifa almashganda jadval bo'shab ketmasin.

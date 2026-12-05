@@ -2,8 +2,8 @@ import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import userIcon from '../assets/images/user-icon.svg';
 import LanguageSelect from './LanguageSelect/LanguageSelect';
-import useAuthStore from '../store/useAuthStore';
 import { useAccount } from '../services/account';
+import { logoutCurrentSession } from '../utils/logout';
 
 interface HeaderProps {
   mobileOpen?: boolean;
@@ -11,7 +11,6 @@ interface HeaderProps {
 }
 
 const Header = ({ mobileOpen, onToggleMobile }: HeaderProps) => {
-  const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -33,9 +32,9 @@ const Header = ({ mobileOpen, onToggleMobile }: HeaderProps) => {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    await logoutCurrentSession();
+    navigate('/login', { replace: true });
   };
 
   return (

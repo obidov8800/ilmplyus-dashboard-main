@@ -448,9 +448,10 @@ export default function CoursePrices() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: CoursePricePayload }) =>
-      API.put(`/course_prices/${id}`, payload).then((r) => r.data),
+      API.patch(`/course_prices/${id}/edit-data`, payload).then((r) => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['course_prices'] });
+      queryClient.invalidateQueries({ queryKey: ['course_price_show'] });
       setEditItem(null);
       setIsModalOpen(false);
     },
@@ -482,12 +483,16 @@ export default function CoursePrices() {
 
   const handleSave = useCallback(
     (payload: CoursePricePayload) => {
-      if (editItem) {
+      // Yozuv ID'si modal payloadida ham bor — modal parent state yangilanishidan mustaqil ravishda
+      // tahrirlash rejimini aniq saqlaydi. `id` URL'ga ketadi, request body'ga qo'shilmaydi.
+      const { id: payloadId, ...body } = payload;
+      const updateId = payloadId ?? editItem?.id;
+      if (updateId != null) {
         // Tahrirlashda created_by tegilmaydi — u yozuvni birinchi yaratgan shaxs bo'lib qoladi.
-        updateMutation.mutate({ id: editItem.id, payload });
+        updateMutation.mutate({ id: updateId, payload: body });
       } else {
         // Yaratuvchi — login qilgan foydalanuvchi.
-        createMutation.mutate(currentUser ? { ...payload, created_by: currentUser.id } : payload);
+        createMutation.mutate(currentUser ? { ...body, created_by: currentUser.id } : body);
       }
     },
     [editItem, createMutation, updateMutation, currentUser],

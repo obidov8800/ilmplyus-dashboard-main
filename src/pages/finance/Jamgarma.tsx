@@ -402,7 +402,7 @@ const JamgarmaPage = () => {
       ? byPurpose.filter((j) => String(j.branch?.id ?? j.branch_id) === branchFilter)
       : byPurpose;
     if (!search) return byBranch;
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return byBranch.filter(
       (j) =>
         (j.name_uz || '').toLowerCase().includes(q) ||

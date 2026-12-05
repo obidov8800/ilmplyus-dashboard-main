@@ -79,6 +79,8 @@ export interface CoursePriceListResponse {
 }
 
 export interface CoursePricePayload {
+  /** Tahrirlanayotgan yozuv id'si; create so'rovida yuborilmaydi. */
+  id?: number;
   branch_id: number;
   course_id: number;
   level_id: number;

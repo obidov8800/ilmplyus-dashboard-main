@@ -174,7 +174,7 @@ export const TABLE_PAGES_CONFIG: PageConfig[] = [
       { id: 'checkbox', label: 'Checkbox', alwaysVisible: true },
       { id: 'id', label: 'ID' },
       { id: 'full_name', label: 'F.I.Sh' },
-      { id: 'birth_date', label: 'Tug‘ilgan sana' },
+      { id: 'balance', label: 'Balans' },
       { id: 'username', label: 'Login' },
       { id: 'branch', label: 'Filial' },
       { id: 'groups', label: 'Guruhlar' },

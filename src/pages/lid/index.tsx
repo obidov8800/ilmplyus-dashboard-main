@@ -12,7 +12,7 @@ import { RegistrationModal } from '@/components/RegistrationModal';
 import { DeleteConfirmationModal } from '@/components/RegistrationModal/DeleteConfirmModal';
 import PaginationBar from '@/components/Pagination/PaginationBar';
 import { useDeleteMutation } from '@/hooks/useMutations';
-import { fetchLids, deleteLid, updateLidInterestColor, type PaginatedLids } from '@/pages/lid/lid.service';
+import { fetchLids, fetchAllLidsList, deleteLid, updateLidInterestColor, type PaginatedLids } from '@/pages/lid/lid.service';
 import { patchLidInCache } from '@/pages/lid/lidCache';
 import { getName, formatGender, getSourceKey, getSourceLabel } from '../../types/lid.types';
 import { useTranslation } from 'react-i18next';
@@ -105,10 +105,32 @@ const Registration = () => {
   const [deleteId, setDeleteId] = useState<number | undefined>(undefined);
   const [idSortOrder, setIdSortOrder] = useState<'asc' | 'desc'>('asc');
 
-  const { data, isLoading, isError } = useQuery<PaginatedLids>({
+  // Qidiruv yoki filtr yoqilgan bo'lsa — BARCHA lidlar olinadi va mijozda filtrlanib sahifalanadi.
+  // Ilgari filtr faqat joriy server sahifasidagi 20 ta lid ustida ishlardi: boshqa sahifadagi lid
+  // qidiruvda topilmasdi, «Jami» esa filtrsiz son bo'lib qolardi.
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    filters.sources.length > 0 ||
+    filters.genders.length > 0 ||
+    filters.courses.length > 0 ||
+    filters.levels.length > 0 ||
+    filters.branches.length > 0 ||
+    !!filters.date;
+
+  const pagedQuery = useQuery<PaginatedLids>({
     queryKey: ['lids', currentPage, pageSize],
     queryFn: () => fetchLids({ page: currentPage, per_page: pageSize }),
+    enabled: !hasActiveFilters,
   });
+  const allQuery = useQuery<Lid[]>({
+    queryKey: ['lids', 'all'],
+    queryFn: fetchAllLidsList,
+    enabled: hasActiveFilters,
+    staleTime: 60 * 1000,
+  });
+  const data = pagedQuery.data;
+  const isLoading = hasActiveFilters ? allQuery.isLoading : pagedQuery.isLoading;
+  const isError = hasActiveFilters ? allQuery.isError : pagedQuery.isError;
 
   const deleteMutation = useDeleteMutation(deleteLid, [['lids']]);
 
@@ -125,14 +147,25 @@ const Registration = () => {
 
   // Backend javobi `meta` ichida ham, tekis (flat) shaklda ham kelishi
   // mumkin — ikkalasini ham qo'llab-quvvatlaymiz (pastroqda izoh bor).
-  const total = data?.meta?.total ?? data?.total ?? 0;
-  const totalPages = data?.meta?.last_page ?? data?.last_page ?? 1;
+  const allFiltered = useMemo(() => {
+    if (!hasActiveFilters) return [];
+    const filtered = applyClientFilters(allQuery.data ?? [], search, filters, lang);
+    return [...filtered].sort((a, b) => (idSortOrder === 'asc' ? a.id - b.id : b.id - a.id));
+  }, [hasActiveFilters, allQuery.data, search, filters, lang, idSortOrder]);
+
+  const total = hasActiveFilters ? allFiltered.length : (data?.meta?.total ?? data?.total ?? 0);
+  const totalPages = hasActiveFilters
+    ? Math.max(1, Math.ceil(allFiltered.length / pageSize))
+    : (data?.meta?.last_page ?? data?.last_page ?? 1);
 
   const filteredData = useMemo(() => {
+    if (hasActiveFilters) {
+      const page = Math.min(currentPage, Math.max(1, Math.ceil(allFiltered.length / pageSize)));
+      return allFiltered.slice((page - 1) * pageSize, page * pageSize);
+    }
     const lids: Lid[] = data?.data ?? [];
-    const filtered = applyClientFilters(lids, search, filters, lang);
-    return [...filtered].sort((a, b) => (idSortOrder === 'asc' ? a.id - b.id : b.id - a.id));
-  }, [data, search, filters, lang, idSortOrder]);
+    return [...lids].sort((a, b) => (idSortOrder === 'asc' ? a.id - b.id : b.id - a.id));
+  }, [hasActiveFilters, allFiltered, currentPage, pageSize, data, idSortOrder]);
 
   const bulkAllowed = usePermission('lids.delete');
   const bulk = useBulkDelete({ rows: filteredData, allowed: bulkAllowed, scope: JSON.stringify([currentPage, pageSize, search, filters]), remove: row => deleteLid(row.id), refresh: () => queryClient.invalidateQueries({ queryKey: ['lids'] }) });
@@ -410,7 +443,7 @@ const Registration = () => {
 
           {total > 0 && (
             <PaginationBar
-              page={currentPage}
+              page={Math.min(currentPage, totalPages)}
               totalPages={totalPages}
               total={total}
               pageSize={pageSize}

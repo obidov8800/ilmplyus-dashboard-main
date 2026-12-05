@@ -549,7 +549,7 @@ const Finances = () => {
       list = list.filter((a) => String(branchIdOfAccount(a)) === accountBranchFilter);
     }
     if (!accountSearch) return list;
-    const q = accountSearch.toLowerCase();
+    const q = accountSearch.trim().toLowerCase();
     return list.filter(
       (a) =>
         a.account_number?.toLowerCase().includes(q) ||
@@ -648,7 +648,7 @@ const Finances = () => {
       });
     }
     if (!transferSearch) return list;
-    const q = transferSearch.toLowerCase();
+    const q = transferSearch.trim().toLowerCase();
     return list.filter((tr) => {
       if (tr.notes?.toLowerCase().includes(q)) return true;
       if (tr.source_account?.account_number?.toLowerCase().includes(q)) return true;
@@ -986,6 +986,7 @@ const Finances = () => {
                   <th>{t('finance.id')}</th>
                   <th>{t('finance.branch')}</th>
                   <th>{t('finance.accountNumber')}</th>
+                  <th>{t('finance.accountType')}</th>
                   <th>{t('finance.transferMakers')}</th>
                   <th>{t('finance.balance')}</th>
                   <th>{t('finance.status')}</th>
@@ -995,7 +996,7 @@ const Finances = () => {
               </thead>
               <tbody>
                 {accountsLoading ? (
-                  <TableSkeleton rowCount={10} columnCount={8 + (canBulkDelete ? 1 : 0)} />
+                  <TableSkeleton rowCount={10} columnCount={9 + (canBulkDelete ? 1 : 0)} />
                 ) : paginatedAccounts.length > 0 ? (
                   paginatedAccounts.map((acc) => (
                     <tr key={acc.id}>
@@ -1003,6 +1004,9 @@ const Finances = () => {
                       <td>{acc.id}</td>
                       <td className="fin-branch-cell">{getBranchLabel(acc.branch)}</td>
                       <td className="fin-account-number">{acc.account_number}</td>
+                      <td>
+                        {isCashAccountType(acc) ? t('finance.typeCash') : t('finance.typeNonCash')}
+                      </td>
                       <td className="fin-signatories-cell">{clampCell(getTransferMakersDisplay(acc))}</td>
                       <td className="fin-text-green fin-amount-cell">
                         {formatAmount(acc.balance)} UZS
@@ -1046,7 +1050,7 @@ const Finances = () => {
                     </tr>
                   ))
                 ) : (
-                  <EmptyState colSpan={8 + (canBulkDelete ? 1 : 0)} message={t('finance.noAccounts')} />
+                  <EmptyState colSpan={9 + (canBulkDelete ? 1 : 0)} message={t('finance.noAccounts')} />
                 )}
               </tbody>
             </table>

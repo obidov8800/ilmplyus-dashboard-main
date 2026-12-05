@@ -12,6 +12,7 @@ import {
 import type { Lid } from "@/types/lid.types";
 import "./studentsContracts.css";
 import { API } from "@/api/api";
+import { fetchAllPages } from '@/api/fetchAllPages';
 import { useOptions, optionLabel, type Option } from "@/api/options";
 import useRequiredFields from "@/hooks/useRequiredFields";
 import DateInput from '@/components/DateInput';
@@ -124,7 +125,7 @@ const OrganizationStudentCard = ({
   }, []);
 
   const filteredLids = allLids.filter((lid) => {
-    const term = searchTerm.toLowerCase();
+    const term = searchTerm.trim().toLowerCase();
     return (
       String(lid.id).includes(term) ||
       (lid.first_name || "").toLowerCase().includes(term) ||
@@ -815,9 +816,7 @@ const LegalEntity = () => {
     queryKey: ["lids-all"],
     enabled: canViewLids,
     queryFn: () =>
-      API.get("/lids", { params: { per_page: 1000 } }).then((res) =>
-        Array.isArray(res.data) ? res.data : res.data?.data || [],
-      ),
+      fetchAllPages<any>('/lids', { per_page: 1000 }),
   });
 
   // Guruh tanlanganda shartnoma sanalari `start_date` / `end_date` dan olinadi —

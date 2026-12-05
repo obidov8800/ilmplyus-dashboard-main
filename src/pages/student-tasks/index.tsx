@@ -116,7 +116,7 @@ const Lessons = () => {
   const [groupBranchFilter, setGroupBranchFilter] = useState('');
   const { data: branchOptions } = useOptions('branches');
   const visibleGroups = groupBranchFilter
-    ? groups.filter((g) => String(g.branch?.id) === groupBranchFilter)
+    ? groups.filter((g) => String(g.branch?.id ?? (g as { branch_id?: number }).branch_id) === groupBranchFilter)
     : groups;
 
   const selectedGroup = useMemo(() => {

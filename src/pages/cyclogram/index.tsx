@@ -45,7 +45,7 @@ export default function Cyclogram() {
     return events.filter(
       (e) =>
         (month === 0 || e.month === month) &&
-        (!q || e.name.toLowerCase().includes(q) || (e.participants ?? '').toLowerCase().includes(q)),
+        (!q || String(e.name ?? '').toLowerCase().includes(q) || (e.participants ?? '').toLowerCase().includes(q)),
     );
   }, [events, month, query]);
 

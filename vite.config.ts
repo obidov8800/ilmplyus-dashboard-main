@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { loadBackend } from '../_shared/backend';
+import { loadBackend } from './_shared/backend';
 
 /**
  * BACKEND MANZILI — butun loyiha uchun BITTA joyda: `D:\ilmplyus\backend.env`

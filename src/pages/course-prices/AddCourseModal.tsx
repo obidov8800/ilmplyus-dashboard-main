@@ -3,7 +3,11 @@ import { useTranslation } from 'react-i18next';
 import type { CoursePricePayload, CoursePrice } from '../../types';
 import { useOptions, getCourseLevels, getBranchCourses } from '../../hooks/useOptions';
 import { useCourseBranches } from '../../hooks/useCourseBranches';
-import { legacyLessonFields, previousLessonsCount } from './legacyLessons';
+import {
+  DEFAULT_LESSONS_COUNT,
+  previousLessonPrice,
+  previousLessonsCount,
+} from './legacyLessons';
 import { groupDigits } from '@/utils/formatNumber';
 
 interface FormState {
@@ -13,6 +17,8 @@ interface FormState {
   old_price: string;
   percentage: string;
   new_price: string;
+  lessons_count: string;
+  lesson_price: string;
   start_date: string;
   comment: string;
 }
@@ -24,6 +30,8 @@ interface FormErrors {
   old_price?: string;
   percentage?: string;
   new_price?: string;
+  lessons_count?: string;
+  lesson_price?: string;
   start_date?: string;
 }
 
@@ -112,6 +120,8 @@ export default function AddCourseModal({
             ? String(editItem.percentage)
             : calcPercentage(parseFloat(editItem.old_price) || 0, parseFloat(editItem.new_price) || 0),
         new_price: String(parseFloat(editItem.new_price) || ''),
+        lessons_count: String(editItem.lessons_count > 0 ? editItem.lessons_count : DEFAULT_LESSONS_COUNT),
+        lesson_price: String(parseFloat(editItem.lesson_price) || ''),
         start_date: editItem.start_date ?? '',
         comment: editItem.comment ?? '',
       };
@@ -123,6 +133,8 @@ export default function AddCourseModal({
       old_price: '',
       percentage: '',
       new_price: '',
+      lessons_count: String(DEFAULT_LESSONS_COUNT),
+      lesson_price: '',
       start_date: '',
       comment: '',
     };
@@ -182,32 +194,67 @@ export default function AddCourseModal({
           const auto = findPreviousPrice(coursePrices, next.filial, next.kurs, next.level);
           next.old_price = auto ? String(auto) : '';
           next.new_price = calcNewPrice(auto, num(next.percentage));
+          const lessonsCount = previousLessonsCount(coursePrices, next.filial, next.kurs, next.level);
+          const savedLessonPrice = previousLessonPrice(coursePrices, next.filial, next.kurs, next.level);
+          next.lessons_count = String(lessonsCount);
+          next.lesson_price = num(next.new_price) > 0
+            ? String(Math.round(num(next.new_price) / lessonsCount))
+            : savedLessonPrice > 0 ? String(savedLessonPrice) : '';
           return next;
         }
 
         // Eski narx bo'lmasa (kurs uchun birinchi narx) hech nima hisoblanmaydi —
         // foydalanuvchi uchala maydonni ham o'zi to'ldiradi.
         if (name === 'old_price') {
-          if (num(value) > 0) next.new_price = calcNewPrice(num(value), num(prev.percentage));
+          if (num(value) > 0) {
+            next.new_price = calcNewPrice(num(value), num(prev.percentage));
+            const lessonsCount = num(next.lessons_count);
+            if (lessonsCount > 0) next.lesson_price = String(Math.round(num(next.new_price) / lessonsCount));
+          }
           return next;
         }
 
         if (name === 'percentage') {
           const oldPrice = num(prev.old_price);
-          if (oldPrice > 0) next.new_price = calcNewPrice(oldPrice, num(value));
+          if (oldPrice > 0) {
+            next.new_price = calcNewPrice(oldPrice, num(value));
+            const lessonsCount = num(next.lessons_count);
+            if (lessonsCount > 0) next.lesson_price = String(Math.round(num(next.new_price) / lessonsCount));
+          }
           return next;
         }
 
         if (name === 'new_price') {
           const oldPrice = num(prev.old_price);
           if (oldPrice > 0) next.percentage = calcPercentage(oldPrice, num(value));
+          const lessonsCount = num(next.lessons_count);
+          next.lesson_price = num(value) > 0 && lessonsCount > 0
+            ? String(Math.round(num(value) / lessonsCount))
+            : '';
+          return next;
+        }
+
+        if (name === 'lessons_count') {
+          const lessonsCount = num(value);
+          if (num(next.new_price) > 0 && lessonsCount > 0) {
+            next.lesson_price = String(Math.round(num(next.new_price) / lessonsCount));
+          }
           return next;
         }
 
         return next;
       });
 
-      setErrors((prev) => ({ ...prev, [name]: undefined }));
+      setErrors((prev) => ({
+        ...prev,
+        [name]: undefined,
+        ...(name === 'filial' || name === 'kurs' || name === 'level'
+          ? { lessons_count: undefined, lesson_price: undefined }
+          : {}),
+        ...(name === 'old_price' || name === 'percentage' || name === 'new_price' || name === 'lessons_count'
+          ? { lesson_price: undefined }
+          : {}),
+      }));
     },
     [coursePrices],
   );
@@ -247,6 +294,11 @@ export default function AddCourseModal({
       next.percentage = t('coursePrices.errPercentage');
     if (!form.new_price || Number(form.new_price) <= 0)
       next.new_price = t('coursePrices.errNewPrice');
+    const lessonsCount = Number(form.lessons_count);
+    if (!form.lessons_count || !Number.isInteger(lessonsCount) || lessonsCount <= 0)
+      next.lessons_count = t('coursePrices.errLessonsCount');
+    if (!form.lesson_price || !Number.isFinite(Number(form.lesson_price)) || Number(form.lesson_price) <= 0)
+      next.lesson_price = t('coursePrices.errLessonPrice');
     if (!form.start_date) next.start_date = t('coursePrices.errDate');
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -254,23 +306,20 @@ export default function AddCourseModal({
 
   const handleSave = useCallback(() => {
     if (!validate()) return;
-    // Darslar soni formada yo'q — guruh kunlaridan hisoblanadi; backend talabi uchun qiymat `legacyLessons.ts` da.
-    const lessonsCount =
-      editItem?.lessons_count && editItem.lessons_count > 0
-        ? editItem.lessons_count
-        : previousLessonsCount(coursePrices, form.filial, form.kurs, form.level);
     onSave({
+      ...(editItem ? { id: editItem.id } : {}),
       branch_id: Number(form.filial),
       course_id: Number(form.kurs),
       level_id: Number(form.level),
       old_price: oldPriceRaw,
       new_price: newPriceRaw,
-      ...legacyLessonFields(newPriceRaw, lessonsCount),
+      lessons_count: Number(form.lessons_count),
+      lesson_price: Number(form.lesson_price),
       percentage: percentageRaw,
       start_date: form.start_date,
       comment: form.comment || '',
     });
-  }, [form, onSave, validate, oldPriceRaw, newPriceRaw, percentageRaw, editItem, coursePrices]);
+  }, [form, onSave, validate, oldPriceRaw, newPriceRaw, percentageRaw, editItem]);
 
   return (
     <div
@@ -360,6 +409,25 @@ export default function AddCourseModal({
               </div>
 
               <div className="form-group">
+                <label>{t('coursePrices.lessonsCount')}</label>
+                <input
+                  name="lessons_count"
+                  type="number"
+                  inputMode="numeric"
+                  value={form.lessons_count}
+                  onChange={handleChange}
+                  placeholder="12"
+                  min={1}
+                  step={1}
+                  disabled={isSaving}
+                  style={errors.lessons_count ? { borderColor: '#e70a0a' } : undefined}
+                />
+                {errors.lessons_count && (
+                  <small style={{ color: '#e70a0a' }}>{errors.lessons_count}</small>
+                )}
+              </div>
+
+              <div className="form-group">
                 <label>{t('coursePrices.changePercent')}</label>
                 <input
                   name="percentage"
@@ -398,6 +466,28 @@ export default function AddCourseModal({
                   <small style={{ color: '#7a8fa6' }}>{groupDigits(newPriceRaw)}</small>
                 )}
                 {errors.new_price && <small style={{ color: '#e70a0a' }}>{errors.new_price}</small>}
+              </div>
+
+              <div className="form-group">
+                <label>{t('coursePrices.lessonPrice')}</label>
+                <input
+                  name="lesson_price"
+                  type="number"
+                  inputMode="numeric"
+                  value={form.lesson_price}
+                  onChange={handleChange}
+                  placeholder="0"
+                  min={1}
+                  step={1}
+                  disabled={isSaving}
+                  style={errors.lesson_price ? { borderColor: '#e70a0a' } : undefined}
+                />
+                {form.lesson_price && (
+                  <small style={{ color: '#7a8fa6' }}>{groupDigits(num(form.lesson_price))}</small>
+                )}
+                {errors.lesson_price && (
+                  <small style={{ color: '#e70a0a' }}>{errors.lesson_price}</small>
+                )}
               </div>
 
               <div className="form-group">

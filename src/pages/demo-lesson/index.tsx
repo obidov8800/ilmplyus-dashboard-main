@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import RecordViewModal from '@/components/RecordViewModal/RecordViewModal';
 import { API } from '@/api/api';
 import BaseDateInput from '@/components/DateInput';
-import { dateToIso } from '@/utils/date';
+import { dateToIso, toTashkentDate } from '@/utils/date';
 import { getLocalized } from '@/utils/getLocalized';
 import type { Group } from '@/types/groups.types';
 import { useOptions, type OptionItem } from '@/hooks/useOptions';
@@ -268,7 +268,7 @@ function GroupSelect({
   // faqat lid bog'langan guruhlarni ko'rsatish
   const filtered = groups
     .filter((g) => (lidsMap[g.id] || 0) > 0)
-    .filter((g) => g.name.toLowerCase().includes(search.toLowerCase()));
+    .filter((g) => String(g.name ?? '').toLowerCase().includes(search.trim().toLowerCase()));
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -608,6 +608,36 @@ const lessonTeacherName = (lesson: DemoLesson): string =>
   lesson.teacher?.full_name ??
   (lesson.teacher ? `${lesson.teacher.first_name} ${lesson.teacher.last_name}`.trim() : '');
 
+
+/** Demo darsni erkin matn bo'yicha qidirish: guruh, lid ism-familiyasi/telefoni, o'qituvchi, ID, sana (YYYY-MM-DD yoki DD.MM.YYYY). */
+const demoLessonMatchesSearch = (lesson: DemoLesson, rawQuery: string): boolean => {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const anyLesson = lesson as unknown as {
+    lids?: Array<{ first_name?: string; last_name?: string; phone?: string }>;
+    lid?: { first_name?: string; last_name?: string; phone?: string };
+    teacher?: { full_name?: string; first_name?: string; last_name?: string };
+  };
+  const lids = [...(anyLesson.lids ?? []), ...(anyLesson.lid ? [anyLesson.lid] : [])];
+  const iso = String(lesson.date ?? '').slice(0, 10);
+  const [y, m, d] = iso.split('-');
+  const hay = [
+    lesson.group?.name,
+    String(lesson.id),
+    iso,
+    y && m && d ? `${d}.${m}.${y}` : '',
+    anyLesson.teacher?.full_name,
+    anyLesson.teacher ? `${anyLesson.teacher.first_name ?? ''} ${anyLesson.teacher.last_name ?? ''}` : '',
+    ...lids.flatMap((l) => [`${l.first_name ?? ''} ${l.last_name ?? ''}`, `${l.last_name ?? ''} ${l.first_name ?? ''}`]),
+  ]
+    .filter(Boolean)
+    .join(' | ')
+    .toLowerCase();
+  if (hay.includes(q)) return true;
+  const digits = q.replace(/\D/g, '');
+  return digits.length >= 3 && lids.some((l) => String(l.phone ?? '').replace(/\D/g, '').includes(digits));
+};
+
 // ─── page ─────────────────────────────────────────────────────────────────────
 
 const DemoLessonPage = () => {
@@ -707,8 +737,8 @@ const DemoLessonPage = () => {
   const { data: rawLids } = useQuery<Lid[]>({
     queryKey: ['lids', 1, 1000],
     queryFn: async () => {
-      const { data } = await API.get('/lids', { params: { page: 1, per_page: 1000 } });
-      return Array.isArray(data) ? data : (data?.data ?? []);
+      // `/lids` sahifalaydi — 1000 tadan oshsa ham hammasi kelishi uchun barcha sahifalar yig'iladi.
+      return fetchAllPages<Lid>('/lids', { per_page: 1000 });
     },
     // Lid tanlovi — faqat rolda «Lidlar» sahifasi bo'lsa (lid ro'yxati `/options` da yo'q).
     enabled: canViewLids,
@@ -779,16 +809,15 @@ const DemoLessonPage = () => {
   const activeFilterCount = countFilterBarValues(filters);
 
   const filtered = useMemo(() => {
-    const s = search.toLowerCase();
     return lessons
       .filter((l) => {
-        if (s && !l.group?.name?.toLowerCase().includes(s) && !l.date?.toLowerCase().includes(s)) {
+        if (!demoLessonMatchesSearch(l, search)) {
           return false;
         }
         if (filters.group && (l.group?.name ?? '') !== filters.group) return false;
         if (filters.room && getLocalized(l.room, 'name', lang) !== filters.room) return false;
         if (filters.teacher && lessonTeacherName(l) !== filters.teacher) return false;
-        if (filters.date && (l.date ?? '').slice(0, 10) !== filters.date) return false;
+        if (filters.date && toTashkentDate(l.date) !== filters.date) return false;
         if (filters.branch && String(groupBranchId[l.group_id] ?? '') !== filters.branch) {
           return false;
         }

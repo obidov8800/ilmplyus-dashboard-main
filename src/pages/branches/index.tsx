@@ -121,7 +121,7 @@ const Branches = () => {
       .filter((branch) =>
         getLocalized(branch, 'name', i18n.language)
           .toLowerCase()
-          .includes(searchTerm.toLowerCase()),
+          .includes(searchTerm.trim().toLowerCase()),
       )
       // Ro'yxat to'liq yuklanadi (sahifalash klientda), shu sabab tur filtri ham shu yerda — `/branches?type=` ga
       // alohida so'rov va alohida kesh kerak emas.
