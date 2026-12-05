@@ -187,9 +187,14 @@
     "createdAt": "Created at",
     "filter": {
       "close": "Close",
-      "clear": "Clear",
-      "dateFrom": "From date",
-      "dateTo": "To date"
+      "clear": "Clear"
+    },
+    "summary": {
+      "cash": "Cash",
+      "cashless": "Cashless",
+      "count": "Total payments",
+      "countValue": "{{count}}",
+      "total": "Total amount"
     },
     "updatedAt": "Updated at",
     "paymentPeriodHint": "The month this payment counts for (shown in the preschool attendance register)",
@@ -3569,6 +3574,9 @@
     "existingEmployee": "This employee already exists — the contract will be added to them (no new employee is created)",
     "modeRenew": "Renewal: details were taken from the previous contract — enter the number and dates.",
     "modeAdditional": "Additional contract: employee data is kept; enter the new branch/department/position and terms. It is one employee, the main branch is unchanged."
+  },
+  "dateRangeInput": {
+    "pickEnd": "Select the end date of the range"
   },
   "dateInput": {
     "clear": "Clear",

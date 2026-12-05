@@ -212,10 +212,7 @@
 }
 
 .payments-filter-row > select,
-.payments-filter-row > input.payments-date-filter {
-  flex: 1 1 150px;
-  min-width: 150px;
-  max-width: 240px;
+.payments-filter-row .payments-date-filter {
   height: 40px;
   padding: 0 14px;
   border-radius: 10px;
@@ -231,17 +228,33 @@
     box-shadow 0.15s ease;
 }
 
-.payments-filter-row > input.payments-date-filter {
+.payments-filter-row > select {
+  flex: 1 1 150px;
+  min-width: 150px;
+  max-width: 240px;
+}
+
+/* Sana oralig'i (`DateRangeInput`): «01.12.2026 - 31.12.2026» to'liq sig'ishi uchun kengroq. */
+.payments-filter-row > .date-range-picker {
+  flex: 1 1 230px;
+  width: auto;
+  min-width: 220px;
+  max-width: 280px;
+}
+
+.payments-filter-row .payments-date-filter {
+  width: 100%;
   padding: 0 12px;
+  cursor: text;
 }
 
 .payments-filter-row > select:hover,
-.payments-filter-row > input.payments-date-filter:hover {
+.payments-filter-row .payments-date-filter:hover {
   border-color: #b9c0cc;
 }
 
 .payments-filter-row > select:focus,
-.payments-filter-row > input.payments-date-filter:focus {
+.payments-filter-row .payments-date-filter:focus {
   border-color: #003366;
   box-shadow: 0 0 0 3px rgba(0, 51, 102, 0.1);
 }
@@ -263,9 +276,61 @@
   color: #003366;
 }
 
+/* Jadval tagidagi jami: naqd / naqdsiz / to'lovlar soni / umumiy summa — filtrlangan barcha to'lovlar bo'yicha. */
+.payments-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.payments-summary__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1.5px solid #dde1e7;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.payments-summary__label {
+  font-family: noto-r, sans-serif;
+  font-size: 13px;
+  color: #526071;
+}
+
+.payments-summary__value {
+  font-family: noto-b, sans-serif;
+  font-size: 17px;
+  color: #1a2332;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.payments-summary__item--cash .payments-summary__value {
+  color: #15803d;
+}
+
+.payments-summary__item--cashless .payments-summary__value {
+  color: #1d4ed8;
+}
+
+.payments-summary__item--total {
+  border-color: #003366;
+  background: #003366;
+}
+
+.payments-summary__item--total .payments-summary__label,
+.payments-summary__item--total .payments-summary__value {
+  color: #fff;
+}
+
 @media (max-width: 768px) {
   .payments-filter-row > select,
-  .payments-filter-row > input.payments-date-filter {
+  .payments-filter-row > .date-range-picker {
     flex: 1 1 100%;
     width: 100%;
     max-width: none;
@@ -274,6 +339,10 @@
 
   .payments-filters-clear {
     width: 100%;
+  }
+
+  .payments-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -197,9 +197,14 @@
     "createdAt": "Yaratilgan vaqt",
     "filter": {
       "close": "Yopish",
-      "clear": "Tozalash",
-      "dateFrom": "Sanadan",
-      "dateTo": "Sanagacha"
+      "clear": "Tozalash"
+    },
+    "summary": {
+      "cash": "Naqd",
+      "cashless": "Naqdsiz",
+      "count": "Jami to‘lovlar",
+      "countValue": "{{count}} ta",
+      "total": "Umumiy summa"
     },
     "updatedAt": "O‘zgartirilgan vaqt",
     "paymentPeriodHint": "To‘lov qaysi oy uchun hisoblanadi (maktabga tayyorlov davomat jurnalida ko‘rinadi)",
@@ -3568,6 +3573,9 @@
     "existingEmployee": "Bu xodim bazada bor — shartnoma shu xodimga qo'shiladi (yangi xodim yaratilmaydi)",
     "modeRenew": "Qayta shartnoma: ma'lumotlar oldingi shartnomadan olindi — raqam va sanalarni kiriting.",
     "modeAdditional": "Qo'shimcha shartnoma: xodim ma'lumotlari saqlanadi, yangi filial/bo'lim/lavozim va shartlarni kiriting. Xodim bitta, asosiy filiali o'zgarmaydi."
+  },
+  "dateRangeInput": {
+    "pickEnd": "Oraliq uchun oxirgi kunni tanlang"
   },
   "dateInput": {
     "clear": "Tozalash",

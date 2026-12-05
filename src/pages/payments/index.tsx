@@ -26,6 +26,7 @@ import { isPreschoolBranch } from '@/utils/branchType';
 import { formatSum } from '@/api/preschool';
 import { fetchStudentMonths, suggestedPeriod } from '@/api/preschoolPayments';
 import AccessNotice from '@/components/AccessNotice';
+import DateRangeInput from '@/components/DateRangeInput';
 import { findStudentByAccount, normalizeAccount } from '@/utils/studentAccount';
 
 const KNOWN_PAYMENT_METHODS = ['cash', 'card', 'bank', 'click', 'paynet'];
@@ -46,6 +47,11 @@ const EMPTY_PAYMENT_FILTERS: PaymentFilters = {
   dateFrom: '',
   dateTo: '',
 };
+
+/** Naqd to'lovmi: eski yozuvlarda usul kalit emas, matn bo'lib saqlangan («Naqd», «Наличные»). */
+const CASH_METHODS = new Set(['cash', 'naqd', 'naqt', 'наличные']);
+const isCashMethod = (method: unknown): boolean =>
+  CASH_METHODS.has(String(method ?? '').trim().toLowerCase());
 
 /** To'lov o'qituvchisining id si: `teacher_id` ustuni yoki yuklangan `teacher` munosabati. */
 const paymentTeacherId = (u: Payment): string => {
@@ -560,6 +566,18 @@ const Payments = () => {
     setFilters(next);
     setPage(1);
   };
+
+  // Jadval tagidagi jami: filtrlangan BARCHA to'lovlar bo'yicha (faqat ekrandagi sahifa emas).
+  const summary = useMemo(() => {
+    let cash = 0;
+    let cashless = 0;
+    for (const payment of filtered) {
+      const amount = Number(payment.amount) || 0;
+      if (isCashMethod(payment.payment_method)) cash += amount;
+      else cashless += amount;
+    }
+    return { cash, cashless, total: cash + cashless, count: filtered.length };
+  }, [filtered]);
 
   const paymentsTotal = filtered.length;
   const paymentsTotalPages = Math.max(1, Math.ceil(paymentsTotal / pageSize));
@@ -1130,23 +1148,17 @@ const Payments = () => {
           ))}
         </select>
 
-        <input
+        {/* Bitta maydonda: kalendarda bitta kun yoki «sanadan — sanagacha» (ikkala chegara ham kiradi). */}
+        <DateRangeInput
           className="payments-date-filter"
-          type="date"
-          aria-label={t('payments.filter.dateFrom')}
-          title={t('payments.filter.dateFrom')}
-          value={filters.dateFrom}
-          max={filters.dateTo || undefined}
-          onChange={(e) => updateFilter('dateFrom', e.target.value)}
-        />
-        <input
-          className="payments-date-filter"
-          type="date"
-          aria-label={t('payments.filter.dateTo')}
-          title={t('payments.filter.dateTo')}
-          value={filters.dateTo}
-          min={filters.dateFrom || undefined}
-          onChange={(e) => updateFilter('dateTo', e.target.value)}
+          from={filters.dateFrom}
+          to={filters.dateTo}
+          placeholder={t('payments.paymentDate')}
+          aria-label={t('payments.paymentDate')}
+          onChange={({ from, to }) => {
+            setFilters({ ...filters, dateFrom: from, dateTo: to });
+            setPage(1);
+          }}
         />
 
         <button
@@ -1242,6 +1254,35 @@ const Payments = () => {
           </tbody>
         </table>
       </div>
+
+      {!isLoading && (
+        <div className="payments-summary" aria-live="polite">
+          <div className="payments-summary__item payments-summary__item--cash">
+            <span className="payments-summary__label">{t('payments.summary.cash')}</span>
+            <span className="payments-summary__value">
+              {formatSum(summary.cash)} {t('payments.currencyShort')}
+            </span>
+          </div>
+          <div className="payments-summary__item payments-summary__item--cashless">
+            <span className="payments-summary__label">{t('payments.summary.cashless')}</span>
+            <span className="payments-summary__value">
+              {formatSum(summary.cashless)} {t('payments.currencyShort')}
+            </span>
+          </div>
+          <div className="payments-summary__item">
+            <span className="payments-summary__label">{t('payments.summary.count')}</span>
+            <span className="payments-summary__value">
+              {t('payments.summary.countValue', { count: summary.count })}
+            </span>
+          </div>
+          <div className="payments-summary__item payments-summary__item--total">
+            <span className="payments-summary__label">{t('payments.summary.total')}</span>
+            <span className="payments-summary__value">
+              {formatSum(summary.total)} {t('payments.currencyShort')}
+            </span>
+          </div>
+        </div>
+      )}
 
       <PaginationBar
         page={safePage}
